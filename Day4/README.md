@@ -93,6 +93,28 @@ Back to the [course README](../README.md).
 
 ---
 
+## Check your machine size
+
+Some labs show a problem only when the machine is busy. A machine with more CPUs (Central Processing Units) and more RAM (Random Access Memory) needs more load before it is busy.
+
+```bash
+nproc
+free -g | head -2
+```
+
+**What this command does:** `nproc` prints the number of CPUs (Central Processing Units). `free -g` prints the memory in GB (gigabytes). Look at the `total` column.
+
+| Machine | `nproc` | `free -g` `total` |
+|---------|---------|-------------------|
+| Lab VM (Virtual Machine), recommended | 4 | about 7 |
+| Lab VM (Virtual Machine), minimum | 2 | about 3 |
+| My laptop (trainer) | 24 | about 62 |
+
+- The commands that create CPU (Central Processing Unit) load use `$(nproc)`, for example `stress-ng --cpu $(( $(nproc) * 2 ))`. `$(nproc)` is the number of CPUs (Central Processing Units) of your machine. So the same command creates the right load on the lab VM (Virtual Machine) and on my laptop. You do not need to change these commands.
+- The sample outputs come from the 4-CPU lab VM (Virtual Machine). On a machine with more CPUs (Central Processing Units), your numbers are bigger. The pattern is the same.
+
+---
+
 ## Install the tools for Day 4
 
 Day 4 uses `perf` and a C compiler. `perf` comes from the kernel source, so its package must match your running kernel exactly.

@@ -90,6 +90,28 @@ Back to the [course README](../README.md).
 
 ---
 
+## Check your machine size
+
+Some labs show a problem only when the machine is busy. A machine with more CPUs (Central Processing Units) and more RAM (Random Access Memory) needs more load before it is busy.
+
+```bash
+nproc
+free -g | head -2
+```
+
+**What this command does:** `nproc` prints the number of CPUs (Central Processing Units). `free -g` prints the memory in GB (gigabytes). Look at the `total` column.
+
+| Machine | `nproc` | `free -g` `total` |
+|---------|---------|-------------------|
+| Lab VM (Virtual Machine), recommended | 4 | about 7 |
+| Lab VM (Virtual Machine), minimum | 2 | about 3 |
+| My laptop (trainer) | 24 | about 62 |
+
+- The commands that create CPU (Central Processing Unit) load use `$(nproc)`, for example `stress-ng --cpu $(( $(nproc) * 2 ))`. `$(nproc)` is the number of CPUs (Central Processing Units) of your machine. So the same command creates the right load on the lab VM (Virtual Machine) and on my laptop. You do not need to change these commands.
+- The sample outputs come from the 4-CPU lab VM (Virtual Machine). On a machine with more CPUs (Central Processing Units), your numbers are bigger. The pattern is the same.
+
+---
+
 ## Install the tools for Day 3
 
 Day 3 uses the kernel tracing tools and a C compiler for the investigation program.
@@ -726,10 +748,10 @@ cd /sys/kernel/tracing
 #### Step 1: Start a CPU load (second terminal, as jegan)
 
 ```bash
-stress-ng --cpu 6 --timeout 120s &
+stress-ng --cpu $(( $(nproc) * 3 / 2 )) --timeout 120s &
 ```
 
-6 workers on 4 CPUs (Central Processing Units), so the workers are switched often.
+1.5 workers for each CPU (Central Processing Unit) (6 on the 4-CPU lab VM (Virtual Machine)), so the workers are switched often.
 
 ---
 
@@ -1094,7 +1116,7 @@ cd /sys/kernel/tracing
 - A second terminal as `jegan`, with a CPU (Central Processing Unit) load running:
 
 ```bash
-stress-ng --cpu 6 --timeout 300s &
+stress-ng --cpu $(( $(nproc) * 3 / 2 )) --timeout 300s &
 ```
 
 - Time needed: 10 minutes.
@@ -1251,12 +1273,12 @@ wakeups=2210 avg=21 us max=310 us
 In the **user terminal**:
 
 ```bash
-stress-ng --cpu 12 --timeout 60s &
+stress-ng --cpu $(( $(nproc) * 3 )) --timeout 60s &
 ```
 
 In the **root shell**, run Steps 2 and 3 again.
 
-**Sample output (12 workers on 4 CPUs (Central Processing Units)):**
+**Sample output (lab VM (Virtual Machine): 12 workers on 4 CPUs (Central Processing Units)):**
 
 ```text
 wakeups=3954 avg=1840 us max=11220 us
@@ -1908,7 +1930,7 @@ EOF
 #### Step 2: Start a CPU load (user terminal)
 
 ```bash
-stress-ng --cpu 8 --timeout 60s &
+stress-ng --cpu $(( $(nproc) * 2 )) --timeout 60s &
 ```
 
 ---

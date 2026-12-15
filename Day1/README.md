@@ -84,6 +84,28 @@ Back to the [course README](../README.md).
 
 ---
 
+## Check your machine size
+
+Some labs show a problem only when the machine is busy. A machine with more CPUs (Central Processing Units) and more RAM (Random Access Memory) needs more load before it is busy.
+
+```bash
+nproc
+free -g | head -2
+```
+
+**What this command does:** `nproc` prints the number of CPUs (Central Processing Units). `free -g` prints the memory in GB (gigabytes). Look at the `total` column.
+
+| Machine | `nproc` | `free -g` `total` |
+|---------|---------|-------------------|
+| Lab VM (Virtual Machine), recommended | 4 | about 7 |
+| Lab VM (Virtual Machine), minimum | 2 | about 3 |
+| My laptop (trainer) | 24 | about 62 |
+
+- The commands that create CPU (Central Processing Unit) load use `$(nproc)`, for example `stress-ng --cpu $(( $(nproc) * 2 ))`. `$(nproc)` is the number of CPUs (Central Processing Units) of your machine. So the same command creates the right load on the lab VM (Virtual Machine) and on my laptop. You do not need to change these commands.
+- The sample outputs come from the 4-CPU lab VM (Virtual Machine). On a machine with more CPUs (Central Processing Units), your numbers are bigger. The pattern is the same.
+
+---
+
 ## Install the tools for Day 1
 
 Day 1 uses process and CPU (Central Processing Unit) monitoring tools, a load generator, and a few general tools for the investigation.
@@ -1895,16 +1917,16 @@ Both values are close to 0. Each worker has a CPU (Central Processing Unit) to i
 
 ---
 
-#### Step 2: Oversubscribe the CPUs (12 workers on 4 CPUs)
+#### Step 2: Oversubscribe the CPUs (3 workers for each CPU)
 
 ```bash
 pkill stress-ng
-stress-ng --cpu 12 --timeout 60s &
+stress-ng --cpu $(( $(nproc) * 3 )) --timeout 60s &
 pidstat -w -C stress-ng 1 5 | tail -6
 vmstat 1 5
 ```
 
-`pkill stress-ng` stops the light load first. Then 12 workers start on 4 CPUs (Central Processing Units).
+`pkill stress-ng` stops the light load first. Then 3 workers start for each CPU (Central Processing Unit). On the 4-CPU lab VM (Virtual Machine) that is 12 workers. On my 24-CPU laptop it is 72 workers.
 
 **Sample output:**
 
@@ -2234,13 +2256,13 @@ The VM (Virtual Machine) has 4 CPUs (Central Processing Units), and the load is 
 #### Step 2: Add CPU load and watch the load average
 
 ```bash
-stress-ng --cpu 8 --timeout 180s &>/dev/null &
+stress-ng --cpu $(( $(nproc) * 2 )) --timeout 180s &>/dev/null &
 for i in $(seq 6); do uptime; sleep 30; done
 ```
 
 | Part | Meaning |
 |------|---------|
-| `stress-ng --cpu 8` | 8 CPU (Central Processing Unit) workers on 4 CPUs (Central Processing Units): twice as many tasks as CPUs (Central Processing Units). |
+| `stress-ng --cpu $(( $(nproc) * 2 ))` | Twice as many CPU (Central Processing Unit) workers as CPUs (Central Processing Units): 8 on the 4-CPU lab VM (Virtual Machine), 48 on my 24-CPU laptop. |
 | `--timeout 180s` | Stop after 3 minutes. |
 | `for i in $(seq 6); do ...; done` | Repeat 6 times. |
 | `uptime; sleep 30` | Print the load, then wait 30 seconds. |
@@ -2271,7 +2293,7 @@ This loop takes 3 minutes.
 Start the CPU (Central Processing Unit) load again and read the CPU (Central Processing Unit) pressure file:
 
 ```bash
-stress-ng --cpu 8 --timeout 60s &>/dev/null &
+stress-ng --cpu $(( $(nproc) * 2 )) --timeout 60s &>/dev/null &
 sleep 20
 cat /proc/pressure/cpu
 ```
@@ -2353,7 +2375,7 @@ Start `fio`. It writes to the file from Part A:
 ```bash
 pkill stress-ng
 fio --name=dwait --filename=$HOME/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/fio.dat --size=1G --rw=randwrite --bs=4k \
-    --direct=1 --ioengine=psync --numjobs=6 --time_based --runtime=120 &> /tmp/fio-dwait.log &
+    --direct=1 --ioengine=psync --numjobs=$(( $(nproc) + 2 )) --time_based --runtime=120 &> /tmp/fio-dwait.log &
 ```
 
 | Part | Meaning |
@@ -2366,7 +2388,7 @@ fio --name=dwait --filename=$HOME/linux-for-site-reliability-engineers-dec2026-m
 | `--bs=4k` | Each write is 4 KiB (kibibytes, 1,024 bytes). |
 | `--direct=1` | Write straight to the disk, without the page cache. |
 | `--ioengine=psync` | Each write waits until the disk finishes it. |
-| `--numjobs=6` | 6 processes write at the same time. |
+| `--numjobs=$(( $(nproc) + 2 ))` | The number of CPUs (Central Processing Units) plus 2 processes write at the same time: 6 on the 4-CPU lab VM (Virtual Machine), 26 on my 24-CPU laptop. So the load is higher than the number of CPUs (Central Processing Units). |
 | `--time_based --runtime=120` | Run for 120 seconds. |
 | `&> /tmp/fio-dwait.log` | Save all messages from `fio`, including errors, in the file `/tmp/fio-dwait.log`. |
 | `&` | Run `fio` in the background, so you get the prompt back. |
@@ -2398,7 +2420,7 @@ ls -lh ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/fio.dat
 
 | Value | Meaning |
 |-------|---------|
-| `7` | 1 main `fio` process plus the 6 jobs (`--numjobs=6`). |
+| `7` | 1 main `fio` process plus the 6 jobs on the 4-CPU lab VM (Virtual Machine). On my 24-CPU laptop it is 27. |
 | `1.0G` | The test file from Part A is still there. |
 
 If `ls` says `No such file or directory`, do Part A again. If `pgrep` prints `0`, `fio` did not start. Read its messages:
@@ -3729,13 +3751,13 @@ A system can be at 100% utilisation and still healthy, if no work waits. Users n
 #### Step 1: 100% utilisation, no saturation
 
 ```bash
-stress-ng --cpu 4 --timeout 40s &>/dev/null & sleep 10
+stress-ng --cpu $(nproc) --timeout 40s &>/dev/null & sleep 10
 vmstat 1 3 | tail -2; head -1 /proc/pressure/cpu
 ```
 
 | Part | Meaning |
 |------|---------|
-| `stress-ng --cpu 4` | 4 workers on 4 CPUs (Central Processing Units): one worker for each CPU (Central Processing Unit). |
+| `stress-ng --cpu $(nproc)` | One worker for each CPU (Central Processing Unit): 4 on the lab VM (Virtual Machine), 24 on my laptop. |
 | `sleep 10` | Wait 10 seconds so the load is stable. |
 | `vmstat 1 3 \| tail -2` | 3 samples, show the last 2 (skip the header and the since-boot line). |
 | `head -1 /proc/pressure/cpu` | Show only the `some` line of CPU (Central Processing Unit) pressure. |
@@ -3763,11 +3785,11 @@ sleep 35
 #### Step 3: 100% utilisation, with saturation
 
 ```bash
-stress-ng --cpu 16 --timeout 40s &>/dev/null & sleep 10
+stress-ng --cpu $(( $(nproc) * 4 )) --timeout 40s &>/dev/null & sleep 10
 vmstat 1 3 | tail -2; head -1 /proc/pressure/cpu
 ```
 
-Now 16 workers share 4 CPUs (Central Processing Units).
+Now there are 4 workers for each CPU (Central Processing Unit). On the lab VM (Virtual Machine), 16 workers share 4 CPUs (Central Processing Units).
 
 **Sample output:**
 
@@ -3863,15 +3885,15 @@ If `dd` says `No space left on device`, the disk is full. Check the free space w
 Now start one load:
 
 ```bash
-stress-ng --cpu 8 --timeout 120s &>/dev/null &                     # load A
+stress-ng --cpu $(( $(nproc) * 2 )) --timeout 120s &>/dev/null &    # load A
 taskset -c 2 stress-ng --cpu 1 --timeout 120s &>/dev/null &         # load B
-fio --name=t --filename=$HOME/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/t.dat --size=512M --rw=randwrite --bs=4k --direct=1 --numjobs=4 --time_based --runtime=120 &> /tmp/fio-t.log &   # load C
+fio --name=t --filename=$HOME/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/t.dat --size=512M --rw=randwrite --bs=4k --direct=1 --numjobs=$(nproc) --time_based --runtime=120 &> /tmp/fio-t.log &   # load C
 ```
 
 Your partner then checks that the load is running:
 
 - Load A or load B: `pgrep -c stress-ng` prints a number higher than `0`.
-- Load C: `pgrep -c fio` prints `5` (1 main process and 4 jobs).
+- Load C: `pgrep -c fio` prints the number of CPUs plus 1 (1 main process and one job for each CPU). On the 4-CPU lab VM (Virtual Machine) it prints `5`.
 
 If the number is `0`, the load did not start. For load C, read the messages with `cat /tmp/fio-t.log`. If you see `command not found`, install the tools with `sudo apt install -y stress-ng fio`.
 
@@ -3885,7 +3907,7 @@ Use the table to find out which load it is. Write down:
 
 | Load | What you should find |
 |------|----------------------|
-| A | `vmstat r` about 8, CPU (Central Processing Unit) pressure high: CPU (Central Processing Unit) saturation. |
+| A | `vmstat r` about 2 x `nproc` (8 on the lab VM (Virtual Machine)), CPU (Central Processing Unit) pressure high: CPU (Central Processing Unit) saturation. |
 | B | `mpstat -P ALL`: CPU (Central Processing Unit) 2 at 100%, other CPUs (Central Processing Units) idle. One single-threaded task. |
 | C | `vmstat b` high, `wa` (waiting for disk) high, CPUs (Central Processing Units) mostly idle: disk I/O (Input/Output). |
 

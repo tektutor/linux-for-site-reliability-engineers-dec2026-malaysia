@@ -98,6 +98,29 @@ Back to the [course README](../README.md).
 
 ---
 
+## Check your machine size
+
+Some labs show a problem only when the machine is busy. A machine with more CPUs (Central Processing Units) and more RAM (Random Access Memory) needs more load before it is busy.
+
+```bash
+nproc
+free -g | head -2
+```
+
+**What this command does:** `nproc` prints the number of CPUs (Central Processing Units). `free -g` prints the memory in GB (gigabytes). Look at the `total` column.
+
+| Machine | `nproc` | `free -g` `total` |
+|---------|---------|-------------------|
+| Lab VM (Virtual Machine), recommended | 4 | about 7 |
+| Lab VM (Virtual Machine), minimum | 2 | about 3 |
+| My laptop (trainer) | 24 | about 62 |
+
+- The commands that create CPU (Central Processing Unit) load use `$(nproc)`, for example `stress-ng --cpu $(( $(nproc) * 2 ))`. `$(nproc)` is the number of CPUs (Central Processing Units) of your machine. So the same command creates the right load on the lab VM (Virtual Machine) and on my laptop. You do not need to change these commands.
+- The sample outputs come from the 4-CPU lab VM (Virtual Machine). On a machine with more CPUs (Central Processing Units), your numbers are bigger. The pattern is the same.
+- The memory labs calculate the load from `MemTotal`, so they also work on any machine. On a machine with 64 GB, they take longer. For example, `leak.py` in Lab 5.4 takes about 2 to 3 minutes to fill 64 GB, instead of about 30 seconds on the lab VM (Virtual Machine).
+
+---
+
 ## Install the tools for Day 2
 
 Day 2 adds memory, disk and network tools. It also uses the Day 1 tools, so install those first if you skipped Day 1.
@@ -3643,12 +3666,12 @@ When two workloads compete for the same CPUs (Central Processing Units), **cgrou
 #### Step 1: Start two workloads with different weights
 
 ```bash
-sudo systemd-run --unit=team-a -p CPUWeight=100 stress-ng --cpu 4 --timeout 120s
-sudo systemd-run --unit=team-b -p CPUWeight=400 stress-ng --cpu 4 --timeout 120s
+sudo systemd-run --unit=team-a -p CPUWeight=100 stress-ng --cpu $(nproc) --timeout 120s
+sudo systemd-run --unit=team-b -p CPUWeight=400 stress-ng --cpu $(nproc) --timeout 120s
 sleep 15
 ```
 
-Each workload wants all 4 CPUs (Central Processing Units). `team-b` has 4 times the weight of `team-a`.
+Each workload starts one worker for each CPU (Central Processing Unit), so each one wants all the CPUs (Central Processing Units). `team-b` has 4 times the weight of `team-a`.
 
 ---
 
@@ -3731,7 +3754,7 @@ system.slice/team-a.service             5   79.8    10.9M        -        -
 | CPU (Central Processing Unit) pressure (`some avg10`) | 80% | 20% |
 | Throttled | 0 | 0 |
 
-- With weights 100 and 400, `team-b` gets 4 times the CPU (Central Processing Unit) of `team-a`: 400 / (100 + 400) = 80% of 4 CPUs (Central Processing Units) = 3.2 CPUs (Central Processing Units).
+- With weights 100 and 400, `team-b` gets 4 times the CPU (Central Processing Unit) of `team-a`: 400 / (100 + 400) = 80% of the CPUs (Central Processing Units). On the 4-CPU lab VM (Virtual Machine) that is 3.2 CPUs (Central Processing Units). On my 24-CPU laptop it is 19.2 CPUs (Central Processing Units).
 - `team-a` has 80% CPU (Central Processing Unit) pressure: its tasks wait for a CPU (Central Processing Unit) most of the time.
 - **Weight shares CPU (Central Processing Unit) only when there is contention. It never throttles**, so `nr_throttled` stays 0. Throttling comes from `cpu.max` (a quota). You used it on Day 1, and you will see it again in Module 19.
 
