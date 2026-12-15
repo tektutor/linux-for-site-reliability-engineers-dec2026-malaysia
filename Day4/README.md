@@ -632,7 +632,7 @@ col sum=587202560
             16,450      page-faults                      #    6.888 K/sec
 ```
 
-**How to read the output:** the same result, the same page faults, the same number of instructions, but **10 times more time** (242 ms (milliseconds) against 2,388 ms (milliseconds)). The only difference is the order of memory access.
+**How to read the output:** the same result, the same page faults, the same number of instructions, but **6 to 10 times more time** (242 ms (milliseconds) against 2,388 ms (milliseconds) in the sample; 259 ms against 1,576 ms on my test VM (Virtual Machine)). The only difference is the order of memory access.
 
 ---
 
@@ -959,7 +959,7 @@ perf stat -r 5 -e task-clock,context-switches,page-faults -- ./pricing > /dev/nu
 
 ```bash
 cd ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day4
-perf record -e cpu-clock -F 999 -g -o pricing.data -- ./pricing > /dev/null
+perf record -e cpu-clock -F 999 --call-graph dwarf -o pricing.data -- ./pricing > /dev/null
 ls -lh pricing.data
 ```
 
@@ -967,18 +967,18 @@ ls -lh pricing.data
 |------|---------|
 | `-e cpu-clock` | Take samples on a timer. On a physical host, the default is the hardware event `cycles`. In the VM (Virtual Machine), use `cpu-clock`. |
 | `-F 999` | 999 samples per second per CPU (Central Processing Unit). An odd number avoids sampling in step with things that repeat at round intervals. |
-| `-g` | Record the call stack of each sample. |
+| `--call-graph dwarf` | Record the call stack of each sample. `perf` copies 8 KB of the stack for each sample and finds the callers later from the unwind information in the program. I use `dwarf` here, not `-g` (frame pointers): `gcc` leaves out the frame pointer in small functions that call no other function, such as `find_product`. With `-g`, the caller `main` is then missing from the stack of `find_product`. |
 | `-o pricing.data` | Save the samples in this file. |
 
 **Sample output:**
 
 ```text
-[ perf record: Woken up 1 times to write data ]
-[ perf record: Captured and wrote 0.912 MB pricing.data (2911 samples) ]
--rw------- 1 jegan jegan 935K Dec 10 10:12 pricing.data
+[ perf record: Woken up 4 times to write data ]
+[ perf record: Captured and wrote 24.112 MB pricing.data (2911 samples) ]
+-rw------- 1 jegan jegan 24M Dec 10 10:12 pricing.data
 ```
 
-**How to read the output:** 2,911 samples in 2.9 seconds: one sample about every 1 ms (milliseconds). You will read this file in Lab 14.3.
+**How to read the output:** 2,911 samples in 2.9 seconds: one sample about every 1 ms (milliseconds). The file is about 24 MB because each sample has a copy of the stack. You will read this file in Lab 14.3.
 
 ---
 
@@ -1007,7 +1007,7 @@ ls -lh pricing.data
 
 ```bash
 cd ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day4
-perf report -i pricing.data --stdio --no-children --sort comm,dso,sym 2>/dev/null | grep -v '^$' | head -20
+perf report -i pricing.data --stdio --no-children --sort comm,dso,sym 2>/dev/null | grep -v -e '^$' -e '^#$' | head -30
 ```
 
 | Part | Meaning |
@@ -1021,12 +1021,12 @@ perf report -i pricing.data --stdio --no-children --sort comm,dso,sym 2>/dev/nul
 **Sample output:**
 
 ```text
+# To display the perf.data header info, please use --header/--header-only options.
+# Total Lost Samples: 0
 # Samples: 2K of event 'cpu-clock'
 # Event count (approx.): 2911000000
-#
 # Overhead  Command  Shared Object      Symbol
 # ........  .......  .................  ..............................
-#
     71.24%  pricing  pricing            [.] find_product
             |
             ---main
@@ -1061,6 +1061,7 @@ perf report -i pricing.data --stdio --no-children --sort comm,dso,sym 2>/dev/nul
 | `71.24% ... find_product` | 71% of CPU (Central Processing Unit) time is **inside** `find_product`. This is the main hotspot. |
 | `[.]` / `[k]` | User space function / kernel function. |
 | `14.86% ... __strlen_avx2` | 15% is in `strlen` from the C library. The call chain under it shows who called it: `main` called `build_label`, which called `strlen`. |
+| Your numbers | The shares depend on the CPU (Central Processing Unit). On my test VM (Virtual Machine) with a newer CPU, `find_product` was 92% and `strlen` (`__strlen_evex`) only 1.5%. `find_product` is always the top function. |
 | `0.03% ... apply_discount` | Almost no time. **Optimising this function cannot help**, however clever the change. |
 
 On Apple Silicon (arm64) VMs (Virtual Machines), the C library names are a little different, for example `__strlen_asimd`. The method is the same.
@@ -1323,7 +1324,7 @@ The output shows the call path: `main` calls `find_product`.
 
 | Option | How stacks are collected | Use when |
 |--------|--------------------------|----------|
-| `-g` or `--call-graph fp` | Frame pointers. Small and fast. | Code built with frame pointers (default on Ubuntu 24.04 and later). |
+| `-g` or `--call-graph fp` | Frame pointers. Small and fast. | Code built with frame pointers (default on Ubuntu 24.04 and later). `gcc` still leaves out the frame pointer in a function that calls no other function, so that function's caller can be missing. |
 | `--call-graph dwarf` | Copies part of the stack, then unwinds it with debug information. | Code built without frame pointers. Files are 10 to 50 times larger. |
 | `--call-graph lbr` | CPU (Central Processing Unit) branch records. | Physical Intel hosts only, not in the VM (Virtual Machine). |
 
@@ -1472,31 +1473,37 @@ https://debuginfod.ubuntu.com
 
 ```bash
 cd ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day4
-perf annotate -i pricing.data --stdio -s find_product 2>/dev/null | grep -vE '^\s*$' | head -22
+perf annotate -i pricing.data --stdio -s find_product --no-source 2>/dev/null | grep -vE '^\s*:?\s*$' | head -20
 ```
 
 | Part | Meaning |
 |------|---------|
 | `-s find_product` | Annotate this function (symbol). |
 | `--stdio` | Plain text output. |
+| `--no-source` | Show only the machine instructions. With the source lines, `perf` also prints lines from the functions next to `find_product`, and the output is hard to read. |
+| `grep -vE '^\s*:?\s*$'` | Hide empty lines. |
 | `grep -vE '^\s*$'` | Remove empty lines. |
 
 **Sample output (x86_64):**
 
 ```text
- Percent |      Source code & Disassembly of pricing for cpu-clock (2068 samples)
-------------------------------------------------------------------------------------
-         :      struct product *find_product(unsigned id) {
-         :      for (int i = 0; i < NPROD; i++)               /* linear search */
-    0.10 :   1280:   mov    0x2dd9(%rip),%rax        # catalog
-    0.05 :   1287:   lea    0x4e2000(%rax),%rdx
-    0.00 :   128e:   jmp    129d <find_product+0x1d>
-         :      if (catalog[i].id == id) return &catalog[i];
-   21.84 :   1290:   add    $0x28,%rax
-    0.00 :   1294:   cmp    %rdx,%rax
-    0.00 :   1297:   je     12b0 <find_product+0x30>
-   77.66 :   129d:   cmp    %edi,(%rax)
-    0.29 :   129f:   jne    1290 <find_product+0x10>
+ Percent |      Source code & Disassembly of pricing for cpu-clock (2691 samples, percent: local period)
+------------------------------------------------------------------------------------------------------
+         : 3    Disassembly of section .text:
+         : 5    00000000000013d0 <find_product>:
+    0.00 :   13d0:   endbr64
+    0.00 :   13d4:   mov    0x2c3d(%rip),%rax        # 4018 <catalog>
+    0.04 :   13db:   lea    0x7a1200(%rax),%rdx
+    0.00 :   13e2:   jmp    13f1 <find_product+0x21>
+    0.00 :   13e4:   nopl   0x0(%rax)
+   91.60 :   13e8:   add    $0x28,%rax
+    3.31 :   13ec:   cmp    %rdx,%rax
+    0.00 :   13ef:   je     13f6 <find_product+0x26>
+    5.05 :   13f1:   cmp    %edi,(%rax)
+    0.00 :   13f3:   jne    13e8 <find_product+0x18>
+    0.00 :   13f5:   ret
+    0.00 :   13f6:   xor    %eax,%eax
+    0.00 :   13f8:   ret
 ```
 
 ---
@@ -1506,13 +1513,12 @@ perf annotate -i pricing.data --stdio -s find_product 2>/dev/null | grep -vE '^\
 | Column | Meaning |
 |--------|---------|
 | `Percent` | Share of this function's samples on this instruction. |
-| `1290:` | The address of the instruction. |
+| `13e8:` | The address of the instruction. Your addresses can be different. |
 | `add`, `cmp`, `jne` ... | The instruction. |
-| Lines with `:` only | Source code lines (from the debug information). |
 
 **What it shows:**
 
-- 99.5% of the samples are in a loop of 4 instructions (addresses `1290` to `129f`).
+- 99.96% of the samples are in a loop of 5 instructions (addresses `13e8` to `13f3`).
 - `cmp %edi,(%rax)`: compare one product ID with the ID that the program looks for.
 - `add $0x28,%rax`: move 40 bytes (`0x28`, the size of `struct product`) to the next product.
 - This is a **linear search**: on average it checks 100,000 products for each lookup.
@@ -1564,7 +1570,7 @@ The `( ... )` brackets run the commands in a sub-shell, so `cd` does not change 
 #### Step 3: Compare the profiles
 
 ```bash
-perf diff r11.data r12.data --sort sym 2>/dev/null | grep -E '^ +[0-9]|^ +\+' | head -10
+perf diff r11.data r12.data --sort sym 2>/dev/null | grep -E '^# Baseline|^ +[0-9]' | head -10
 ```
 
 **Sample output:**
@@ -1603,7 +1609,7 @@ perf diff r11.data r12.data --sort sym 2>/dev/null | grep -E '^ +[0-9]|^ +\+' | 
 |----------|--------|---------|
 | `find_product` | +60 points | It became the main hotspot. |
 | `bsearch`, `cmp_id` | disappeared | Release 1.2 replaced the binary search with a linear search. |
-| `__strlen_avx2` | +12.8 points | `strlen` moved into the loop condition in `build_label`. |
+| `__strlen_avx2` | +12.8 points | `strlen` moved into the loop condition in `build_label`. On a newer CPU (Central Processing Unit) `strlen` is so fast that its share can go down. On my test VM (Virtual Machine) it was -4.1 points. Then `find_product` is the only big change. |
 | `__printf_buffer` and others | went down | They did **not** get faster. They are a smaller share of a much larger total. |
 
 **Rule:** `perf diff` shows **shares**, not time. Always pair it with the absolute time from `perf stat`.
@@ -1638,7 +1644,7 @@ git clone --depth 1 https://github.com/brendangregg/FlameGraph.git
 #### Step 2: Convert the samples into a flame graph
 
 ```bash
-perf script -i pricing.data > pricing.stacks
+perf script -i pricing.data -F comm,tid,time,ip,sym,dso > pricing.stacks
 ./FlameGraph/stackcollapse-perf.pl pricing.stacks > pricing.folded
 ./FlameGraph/flamegraph.pl --title "pricing v1.2 (cpu-clock)" pricing.folded > pricing.svg
 ```
@@ -1646,6 +1652,7 @@ perf script -i pricing.data > pricing.stacks
 | Command | What it does |
 |---------|--------------|
 | `perf script -i pricing.data` | Print every sample with its full call stack, as text. |
+| `-F comm,tid,time,ip,sym,dso` | Print only these fields. Without `-F`, `perf script` also prints the sample period (1,001,001 ns (nanoseconds) at 999 Hz). Then `stackcollapse-perf.pl` adds up nanoseconds, not samples. |
 | `stackcollapse-perf.pl` | Fold the stacks: one line for each unique stack, with the number of samples. |
 | `flamegraph.pl` | Draw the folded stacks as an SVG (Scalable Vector Graphics) picture. |
 
@@ -1654,15 +1661,17 @@ perf script -i pricing.data > pricing.stacks
 #### Step 3: Look at the folded file
 
 ```bash
-head -3 pricing.folded
+sort -t' ' -k2 -n -r pricing.folded | head -3
 ```
+
+`sort -t' ' -k2 -n -r` sorts the lines by the number after the space, largest first.
 
 **Sample output:**
 
 ```text
-pricing;__libc_start_call_main;main;apply_discount 1
-pricing;__libc_start_call_main;main;build_label 96
-pricing;__libc_start_call_main;main;build_label;__snprintf;__vsnprintf_internal;__printf_buffer 177
+pricing;_start;__libc_start_main_impl;__libc_start_call_main;main;find_product 2074
+pricing;_start;__libc_start_main_impl;__libc_start_call_main;main;build_label;__strlen_avx2 433
+pricing;_start;__libc_start_main_impl;__libc_start_call_main;main;build_label;snprintf;__vsnprintf_internal;__printf_buffer 177
 ```
 
 Each line is one stack, from the outer function to the inner function, separated by `;`, then the number of samples. This is plain text, so you can use `grep` on it or compare two files.
@@ -1885,20 +1894,20 @@ perf report -i fast.data --stdio --no-children --sort sym 2>/dev/null | grep -E 
 **Sample output:**
 
 ```text
-    44.81%  [.] __printf_buffer
-    15.30%  [.] __printf_fp_buffer_1
-     9.62%  [.] cmp_id
-     8.02%  [.] build_label
-     5.88%  [.] bsearch
-     4.40%  [.] __mpn_mul_1
+    21.99%  [.] __printf_fp_buffer_1.isra.0
+    14.14%  [.] __mpn_divrem
+    13.09%  [.] __printf_buffer
+     7.85%  [.] __strlen_evex
+     6.81%  [.] build_label
+     4.71%  [.] __printf_buffer_write
 ```
 
 ---
 
 #### Step 2: Read the new profile
 
-- `find_product` is gone from the top. The binary search (`bsearch`, `cmp_id`) now uses about 15%.
-- `__printf_buffer`, `__printf_fp_buffer_1` and `__mpn_mul_1` are parts of `snprintf`. Together, 60 to 70% of the time is now **formatting the label** with `snprintf`.
+- `find_product` is gone from the top. The binary search (`bsearch`, `cmp_id`) is so small now that it is not in the top 6.
+- `__printf_fp_buffer_1`, `__mpn_divrem`, `__printf_buffer` and `__printf_buffer_write` are parts of `snprintf`. Together, more than 50% of the time is now **formatting the label** with `snprintf`. `__mpn_divrem` and `__printf_fp_buffer_1` turn the price (a `double`) into text.
 - `build_label` formats the same label **50 times for each order**, for the same product.
 
 **Next fix:** build the label once for each product, and reuse it.
@@ -2003,7 +2012,7 @@ If any answer is "no", add the missing information.
 
 ### The scenario
 
-`logsvc` reads application log lines and reports latency statistics. Since a recent release, it uses a full CPU (Central Processing Unit) and processes only about **70,000 lines per second**. The upstream system sends **400,000 lines per second** at peak.
+`logsvc` reads application log lines and reports latency statistics. Since a recent release, it uses a full CPU (Central Processing Unit) and processes only about **90,000 lines per second**. The upstream system sends **400,000 lines per second** at peak.
 
 Your task: find the CPU (Central Processing Unit) hotspot **on the running service, without restarting it for diagnosis**, and recommend a measurable improvement.
 
@@ -2124,17 +2133,17 @@ pidstat -u -p $P 5 1 | tail -1
 **Sample output:**
 
 ```text
-lines/s=68210 p99_latency_ms=494
-lines/s=67944 p99_latency_ms=494
-lines/s=68102 p99_latency_ms=494
+lines/s=100800 p99_latency_ms=494
+lines/s=86400 p99_latency_ms=494
+lines/s=90800 p99_latency_ms=494
 Average:     1000      15320   99.20    0.40    0.00    0.00   99.60     -  logsvc
 ```
 
 **How to read the output:**
 
-- About 68,000 lines per second.
+- About 90,000 lines per second (the average of the three lines). Your numbers can be different.
 - One CPU (Central Processing Unit) at 100%, almost all in user space (`%usr` 99.2).
-- CPU (Central Processing Unit) cost per line = 1 CPU (Central Processing Unit) second / 68,000 lines = **14.7 microseconds per line**.
+- CPU (Central Processing Unit) cost per line = 1 CPU (Central Processing Unit) second / 91,000 lines = **11 microseconds per line**.
 
 #### Step 2: Look live with perf top
 
@@ -2146,13 +2155,13 @@ sudo perf top -e cpu-clock -p $P
 
 ```text
 Overhead  Shared Object     Symbol
-  18.42%  libc.so.6         [.] _int_malloc
-  12.10%  libc.so.6         [.] calc_eclosure_iter
-   9.81%  libc.so.6         [.] _int_free
-   8.33%  libc.so.6         [.] duplicate_node_closure
-   7.02%  libc.so.6         [.] malloc
-   5.55%  libc.so.6         [.] re_compile_fastmap_iter
-   4.90%  libc.so.6         [.] __printf_buffer
+  17.85%  libc.so.6         [.] _int_malloc
+  10.59%  libc.so.6         [.] malloc_consolidate
+   8.49%  libc.so.6         [.] build_trtable
+   7.24%  libc.so.6         [.] _int_free
+   6.40%  libc.so.6         [.] re_compile_internal
+   4.94%  libc.so.6         [.] unlink_chunk.isra.0
+   4.31%  libc.so.6         [.] malloc
 ```
 
 **Column headings in this output:**
@@ -2163,7 +2172,7 @@ Overhead  Shared Object     Symbol
 | `Shared Object` | Binary or library that contains the function. |
 | `Symbol` | Function name ([k] kernel, [.] user space). |
 
-**How to read the output:** none of the top functions belong to `logsvc` itself. They are C library functions for memory allocation (`_int_malloc`, `_int_free`, `malloc`) and for **compiling** regular expressions (`calc_eclosure_iter`, `duplicate_node_closure`, `re_compile_fastmap_iter`). You need the call graph to see **who calls them**.
+**How to read the output:** none of the top functions belong to `logsvc` itself. They are C library functions for memory allocation (`_int_malloc`, `malloc_consolidate`, `_int_free`, `malloc`) and for regular expressions (`build_trtable`, `re_compile_internal`). You need the call graph to see **who calls them**.
 
 Press `q` to quit.
 
@@ -2172,68 +2181,79 @@ Press `q` to quit.
 ```bash
 sudo perf record -e cpu-clock -F 999 -g -p $P -o ~/linux-for-site-reliability-engineers-dec2026-malaysia/evidence/day4-before.data -- sleep 20
 sudo chown $USER ~/linux-for-site-reliability-engineers-dec2026-malaysia/evidence/day4-before.data
-perf report -i ~/linux-for-site-reliability-engineers-dec2026-malaysia/evidence/day4-before.data --stdio --children --sort sym 2>/dev/null | grep -E '^ +[0-9]' | head -9
+perf report -i ~/linux-for-site-reliability-engineers-dec2026-malaysia/evidence/day4-before.data --stdio --children --sort sym 2>/dev/null | grep -E '^ +[0-9]' | \
+  grep -E ' main$|parse_line|regexec|regcomp|regfree|build_trtable|_int_malloc|make_line' | grep -v plt
 ```
 
 | Part | Meaning |
 |------|---------|
 | `-p $P` | Attach to the running service. It does not stop. |
 | `-- sleep 20` | Record for 20 seconds. |
+| `grep -E ' main$\|parse_line\|...'` | Keep only the lines of the functions in this list. The full report has more than 50 lines. |
+| `grep -v plt` | Hide the `@plt` lines. They are small jump entries, not real work. |
 | `chown $USER` | `perf record` ran as root, so the file belongs to root. Give it to your user (`$USER`), so you can read it without `sudo`. |
 
 **Sample output:**
 
 ```text
-    99.80%     0.00%  [.] __libc_start_call_main
-    99.80%     0.12%  [.] main
-    86.31%     0.40%  [.] parse_line
-    77.92%     0.22%  [.] regcomp
-    34.06%     0.18%  [.] re_compile_internal
-    31.40%     7.02%  [.] malloc
-     9.40%     0.50%  [.] make_line
-     6.71%     0.31%  [.] regexec
-     4.02%     0.10%  [.] regfree
+   100.00%     0.01%  [.] main
+    96.77%     0.03%  [.] parse_line.isra.0
+    50.78%     0.14%  [.] regexec@@GLIBC_2.3.4
+    28.47%     8.49%  [.] build_trtable
+    25.65%     0.06%  [.] __GI___regcomp
+    24.38%    17.85%  [.] _int_malloc
+    20.02%     0.03%  [.] __GI___regfree
+     2.95%     0.05%  [.] make_line.constprop.0
 ```
 
 **How to read the output (first column = children time):**
 
 | Function | Children | Meaning |
 |----------|----------|---------|
-| `parse_line` | 86% | Almost all the work is under this function. |
-| `regcomp` | 78% | **Compiling** the regex. |
-| `regexec` | 6.7% | **Matching** the line. This is the real work, and it is fast. |
-| `malloc` | 31% | Most of it is under `regcomp`. |
-| `make_line` | 9.4% | The simulated input. Out of scope. |
+| `parse_line` | 97% | Almost all the work is under this function. |
+| `regcomp` | 26% | **Compiling** the regex. |
+| `regfree` | 20% | **Freeing** the compiled regex. |
+| `regexec` | 51% | **Matching** the line. More than half of it is `build_trtable` (28%). |
+| `build_trtable` | 28% | The matcher builds its state tables. It keeps them inside the compiled regex, so a regex that is used again does not build them again. Here every line gets a new regex, so the tables are built for every line. |
+| `_int_malloc` | 24% | Memory allocation, under `regcomp` and `build_trtable`. |
+| `make_line` | 3% | The simulated input. Out of scope. |
+
+`regcomp`, `regfree` and `build_trtable` together are about 74% of the CPU (Central Processing Unit) time. All three come from making a new regex for every line.
 
 #### Step 4: Confirm the call path
 
 ```bash
-perf report -i ~/linux-for-site-reliability-engineers-dec2026-malaysia/evidence/day4-before.data --stdio --no-children -S _int_malloc -G 2>/dev/null | grep -v '^$' | sed -n '8,20p'
+perf report -i ~/linux-for-site-reliability-engineers-dec2026-malaysia/evidence/day4-before.data --stdio --no-children -S _int_malloc -G 2>/dev/null | grep -v -e '^$' -e '^#' | head -16
 ```
 
 | Part | Meaning |
 |------|---------|
 | `-S _int_malloc` | Show only this symbol. |
 | `-G` | Show the call graph from the caller down. |
+| `grep -v -e '^$' -e '^#'` | Hide empty lines and the header lines that start with `#`. |
 
 **Sample output:**
 
 ```text
-    18.42%  logsvc  libc.so.6  [.] _int_malloc
+    17.85%  logsvc   libc.so.6
             |
-            ---__libc_start_call_main
+            ---_start
+               __libc_start_main@@GLIBC_2.34
+               __libc_start_call_main
                main
-               parse_line
                |
-               |--16.90%--regcomp
-               |          re_compile_internal
-               |          |
-               |          |--9.12%--create_initial_state
-               |          |          malloc
-               |          |          _int_malloc
+                --17.81%--parse_line.isra.0
+                          |
+                          |--11.61%--regexec@@GLIBC_2.3.4
+                          |          re_search_internal
+                          |          |
+                          |          |--7.81%--build_trtable
+                          |          |          |
+                          |          |          |--2.75%--__libc_calloc
+                          |          |          |          _int_malloc
 ```
 
-The stack proves that the memory allocation cost comes from `regcomp`, called by `parse_line`, **for every line**.
+The stack proves that the memory allocation cost comes from the regex functions, called by `parse_line`, **for every line**. The rest of `_int_malloc` (about 6%) is under `regcomp`. Scroll further down the full output to see it.
 
 #### Step 5: Form a hypothesis from the source code
 
@@ -2241,7 +2261,7 @@ Now read the function `parse_line` in `logsvc.c` (the part **without** `FIXED`).
 
 For every line, the service **compiles** the regex, uses it once, and frees it. But the pattern **never changes**.
 
-**Hypothesis:** compile the regex once at start-up. This removes about 80% of the CPU (Central Processing Unit) cost per line, so throughput should rise about 5 times or more.
+**Hypothesis:** compile the regex once at start-up. This removes `regcomp`, `regfree` and most of `build_trtable`: about 74% of the CPU (Central Processing Unit) cost per line. So throughput should rise about 4 times or more.
 
 #### Step 6: Test the fix and measure
 
@@ -2256,19 +2276,19 @@ sudo perf stat -e task-clock -p $P -- sleep 10 2>&1 | grep -E 'task-clock|elapse
 **Sample output:**
 
 ```text
-lines/s=1162400 p99_latency_ms=494
-lines/s=1158910 p99_latency_ms=494
-lines/s=1160233 p99_latency_ms=494
-         10,004.51 msec task-clock                       #    1.000 CPUs utilized
-      10.004330112 seconds time elapsed
+lines/s=809800 p99_latency_ms=494
+lines/s=763200 p99_latency_ms=494
+lines/s=870000 p99_latency_ms=494
+         10,001.41 msec task-clock                       #    1.000 CPUs utilized
+      10.001792460 seconds time elapsed
 ```
 
 **How to read the output:**
 
 | | Before | After |
 |-|--------|-------|
-| Lines per second | 68,000 | 1,160,000 (17 times more) |
-| CPU (Central Processing Unit) per line | 14.7 us (microseconds) | 0.86 us (microseconds) |
+| Lines per second | 91,000 | 815,000 (9 times more) |
+| CPU (Central Processing Unit) per line | 11 us (microseconds) | 1.2 us (microseconds) |
 | CPU (Central Processing Unit) use | 1 full CPU (Central Processing Unit) | 1 full CPU (it works as fast as it can) |
 | `p99_latency_ms` | 494 | 494 (the output is the same) |
 
@@ -2277,30 +2297,31 @@ lines/s=1160233 p99_latency_ms=494
 ```bash
 sudo perf record -e cpu-clock -F 999 -g -p $P -o ~/linux-for-site-reliability-engineers-dec2026-malaysia/evidence/day4-after.data -- sleep 10
 sudo chown $USER ~/linux-for-site-reliability-engineers-dec2026-malaysia/evidence/day4-after.data
-perf report -i ~/linux-for-site-reliability-engineers-dec2026-malaysia/evidence/day4-after.data --stdio --children --sort sym 2>/dev/null | grep -E '^ +[0-9]' | sed -n '3,7p'
+perf report -i ~/linux-for-site-reliability-engineers-dec2026-malaysia/evidence/day4-after.data --stdio --children --sort sym 2>/dev/null | grep -E '^ +[0-9]' | \
+  grep -E 'parse_line|regexec|regcomp|make_line|_int_malloc|__printf_buffer$' | grep -v plt
 ```
 
 **Sample output:**
 
 ```text
-    61.20%     1.10%  [.] make_line
-    52.33%    40.82%  [.] __printf_buffer
-    27.41%     0.92%  [.] parse_line
-    24.88%     8.80%  [.] regexec
-     6.12%     6.12%  [.] msort_with_tmp.part.0
+    73.71%     0.22%  [.] parse_line.isra.0
+    72.53%     1.00%  [.] regexec@@GLIBC_2.3.4
+    24.11%     0.73%  [.] make_line.constprop.0
+    14.62%     8.46%  [.] __printf_buffer
+     3.46%     2.56%  [.] _int_malloc
 ```
 
-**How to read the output:** the simulated input (`make_line`) is now the largest cost. Parsing is 27%. Further gains in the service itself are small, and 1.16 million lines per second is almost 3 times the 400,000 peak requirement. **Stop optimising here.**
+**How to read the output:** `regcomp` is gone. `_int_malloc` fell from 24% to 3.5%. Now `regexec` (72%) is the real work: matching each line. `make_line`, the simulated input, is 24%. 815,000 lines per second is 2 times the 400,000 peak requirement. **Stop optimising here.**
 
 #### Step 8: Write the recommendation
 
 | Item | Finding |
 |------|---------|
-| Symptom | 68,000 lines/s at 100% of one CPU (Central Processing Unit). The peak need is 400,000 lines/s. |
-| Hotspot | `regcomp` called inside `parse_line` for every line: 78% of CPU (children), plus its `malloc`/`free`. |
+| Symptom | 91,000 lines/s at 100% of one CPU (Central Processing Unit). The peak need is 400,000 lines/s. |
+| Hotspot | A new regex for every line inside `parse_line`: `regcomp` 26%, `regfree` 20%, `build_trtable` 28% of CPU (children), with their `malloc`/`free`. |
 | Evidence | `day4-before.data` (children view and `_int_malloc` call graph), `day4-before.txt`. |
 | Change | Compile the regex once at start-up (`logsvc-fixed`). |
-| Result | 1,160,000 lines/s, 17 times more. 0.86 us (microseconds) CPU (Central Processing Unit) per line instead of 14.7 us (microseconds). Same output. |
+| Result | 815,000 lines/s, 9 times more. 1.2 us (microseconds) CPU (Central Processing Unit) per line instead of 11 us (microseconds). Same output. |
 | Evidence after | `day4-after.txt`, `day4-after.data`. |
 | Next step | None needed for the target. Optional: replace the regex with `strstr` + `strtoul` for a further gain. |
 

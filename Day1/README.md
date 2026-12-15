@@ -1564,40 +1564,111 @@ sleep 600 &
 #### Step 4: Create a `T` (stopped) process
 
 ```bash
-sleep 600 & kill -STOP $!
+sleep 600 & T_PID=$!; kill -STOP $T_PID
 ```
 
 | Part | Meaning |
 |------|---------|
 | `sleep 600 &` | Start another `sleep` in the background. |
-| `kill -STOP $!` | Send the `STOP` signal to that process. `kill` sends any signal, not only "kill". |
+| `T_PID=$!` | Save the PID (Process ID) of this `sleep` in the variable `T_PID`. You use it again in Step 8. |
+| `kill -STOP $T_PID` | Send the `STOP` signal to that process. `kill` sends any signal, not only "kill". |
 
 ---
 
 #### Step 5: Create a `Z` (zombie) process
 
 ```bash
-python3 -c 'import os,time
-if os.fork()==0: os._exit(0)
-time.sleep(600)' &
+bash -c 'sleep 1 & exec sleep 600' &
+Z_PARENT=$!
+sleep 2
 ```
 
-**What this does:**
+**What this command does:**
 
-| Line | Meaning |
+| Part | Meaning |
 |------|---------|
-| `os.fork()` | Create a child process. In the child, `fork()` returns 0. |
-| `if os.fork()==0: os._exit(0)` | The child exits at once. |
-| `time.sleep(600)` | The parent sleeps for 600 seconds and never reads the child's exit code. |
+| `bash -c '...' &` | Start a new shell in the background. It runs the commands in the quotes. |
+| `sleep 1 &` | The new shell starts a child process, `sleep 1`. The child ends after 1 second. |
+| `exec sleep 600` | The shell replaces itself with `sleep 600`. The PID (Process ID) stays the same, so `sleep 600` is now the parent of `sleep 1`. `sleep` never calls `wait()`, so it never reads the exit code of its child. |
+| `Z_PARENT=$!` | `$!` is the PID (Process ID) of the last program started with `&`. Save it in `Z_PARENT`. This is the parent, `sleep 600`. |
+| `sleep 2` | Wait 2 seconds, so the child has ended. |
 
-The child has finished, but its parent has not collected the exit code, so the child stays a zombie.
+After 1 second the child ends. Its parent (`sleep 600`) does not read the exit code, so the child stays in the process table as a zombie for 600 seconds.
+
+**Check:**
+
+```bash
+ps -o pid,ppid,stat,comm -C sleep | grep Z
+```
+
+**Expected output:**
+
+```text
+   4110    4109 Z    sleep
+```
+
+You must see one line with `Z`. If you see nothing, wait 2 seconds and run the check again.
+
+**Show the parent and the zombie together:**
+
+```bash
+ps -o pid,ppid,stat,cmd -p $Z_PARENT --ppid $Z_PARENT
+```
+
+**What this command does:** it shows the parent and its children in one list.
+
+| Part | Meaning |
+|------|---------|
+| `-o pid,ppid,stat,cmd` | Show these columns. |
+| `-p $Z_PARENT` | Show the parent process. |
+| `--ppid $Z_PARENT` | Also show every process whose parent is `$Z_PARENT`. This is the child. |
+
+Run it in the same terminal as the Step 5 command. `Z_PARENT` exists only in that terminal.
+
+**Sample output:**
+
+```text
+    PID    PPID STAT CMD
+ 174135  174102 S    sleep 600
+ 174137  174135 Z    [sleep] <defunct>
+```
+
+**Column headings in this output:**
+
+| Column | Meaning |
+|--------|---------|
+| `PID` | PID (Process ID) of the process. |
+| `PPID` | PID (Process ID) of its parent. |
+| `STAT` | Process state. `S` = sleeping, `Z` = zombie. |
+| `CMD` | The command. A zombie shows its name in `[ ]` and the word `<defunct>`. |
+
+**How to read the output:**
+
+- Line 1 is the parent, `sleep 600`, in state `S` (sleeping).
+- Line 2 is the zombie. Its `PPID` (174135) is the `PID` of the parent. This is how you find the parent of any zombie.
+
+**Other zombies on your VM (Virtual Machine):** `ps aux | grep defunct` may show zombies that are not part of this lab. On my Ubuntu desktop VM I saw `[sd_espeak-ng-mb] <defunct>`. It comes from `speech-dispatcher`, the desktop text-to-speech service. Ignore it. To find your own zombie, check the `PPID`: it must be `$Z_PARENT`.
+
+**What a zombie costs:**
+
+- A zombie uses no CPU (Central Processing Unit) and no memory. Its program has already ended.
+- It uses only one slot in the process table: its PID (Process ID) and its exit code.
+- A few zombies do no harm. Thousands of zombies can use up all PIDs (Process IDs), and then no new process can start.
+
+**How to remove a zombie:** `kill -9` on the zombie does nothing, because the process has already ended. Stop the parent instead:
+
+```bash
+kill $Z_PARENT
+```
+
+When the parent ends, `systemd` (PID 1) becomes the new parent of the zombie, reads its exit code, and the zombie goes away. Do not run this now. You need the zombie in Step 7. The Cleanup step removes it.
 
 ---
 
 #### Step 6: Create a `D` (uninterruptible sleep) process
 
 ```bash
-dd if=/dev/zero of=$HOME/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/ddtest bs=1M count=3000 oflag=direct status=none &
+dd if=/dev/zero of=$HOME/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/ddtest bs=4k count=250000 oflag=direct,dsync status=none &
 sleep 1
 ```
 
@@ -1606,8 +1677,8 @@ sleep 1
 | `dd` | Copy data from one place to another. |
 | `if=/dev/zero` | Input file: `/dev/zero` gives an endless stream of zero bytes. |
 | `of=.../ddtest` | Output file. |
-| `bs=1M count=3000` | Write 3000 blocks of 1 MiB (mebibytes, 1,048,576 bytes): about 3 GB. |
-| `oflag=direct` | Write straight to the disk, without the page cache. Each write waits for the disk. |
+| `bs=4k count=250000` | Write 250,000 blocks of 4 KiB (kibibytes, 4,096 bytes): about 1 GB. |
+| `oflag=direct,dsync` | Write straight to the disk, without the page cache (`direct`), and wait until the disk confirms each block (`dsync`). Each small write waits for the disk, so `dd` runs for 10 seconds or more, even on a fast disk. On my test VM (Virtual Machine) it ran for about 30 seconds. With large blocks and no `dsync`, a fast SSD (Solid State Drive) writes 3 GB in about 2 seconds, and `dd` ends before you can see it. |
 | `status=none` | Do not print progress. |
 
 While `dd` waits for the disk, it is in state `D` (uninterruptible sleep, usually waiting for the disk). This state may show only for a short time, so you may need to run Step 7 more than once.
@@ -1617,7 +1688,7 @@ While `dd` waits for the disk, it is in state `D` (uninterruptible sleep, usuall
 #### Step 7: Read the states with `ps`
 
 ```bash
-ps -o pid,ppid,stat,ni,pri,wchan:20,comm -u jegan | grep -E 'STAT|stress|sleep|python|dd'
+ps -o pid,ppid,stat,ni,pri,wchan:20,comm -u $USER | grep -E 'STAT|stress|sleep|dd'
 ```
 
 | Part | Meaning |
@@ -1628,7 +1699,7 @@ ps -o pid,ppid,stat,ni,pri,wchan:20,comm -u jegan | grep -E 'STAT|stress|sleep|p
 | `pri` | Priority used by the scheduler. |
 | `wchan:20` | Wait channel: the kernel function where the process sleeps. 20 characters wide. |
 | `comm` | Command name. |
-| `-u jegan` | Only processes owned by `jegan`. |
+| `-u $USER` | Only processes owned by your user. `$USER` is your Linux user name, for example `jegan`. |
 | `grep -E 'STAT\|stress\|...'` | Keep the header line (`STAT`) and the lines for your test processes. |
 
 **Sample output:**
@@ -1639,8 +1710,8 @@ ps -o pid,ppid,stat,ni,pri,wchan:20,comm -u jegan | grep -E 'STAT|stress|sleep|p
    4103    4102 R      0  19 -                    stress-ng-cpu
    4105    3011 S      0  19 hrtimer_nanosleep    sleep
    4107    3011 T      0  19 do_signal_stop       sleep
-   4109    3011 S      0  19 hrtimer_nanosleep    python3
-   4110    4109 Z      0  19 -                    python3 <defunct>
+   4109    3011 S      0  19 hrtimer_nanosleep    sleep
+   4110    4109 Z      0  19 -                    sleep
    4112    3011 D      0  19 blk_mq_get_tag       dd
 ```
 
@@ -1663,7 +1734,8 @@ ps -o pid,ppid,stat,ni,pri,wchan:20,comm -u jegan | grep -E 'STAT|stress|sleep|p
 | `stress-ng-cpu` | `R` (running or ready to run) | It uses the CPU (Central Processing Unit) all the time. |
 | `sleep` (first) | `S` (sleeping) | It waits for a timer (`hrtimer_nanosleep`). |
 | `sleep` (second) | `T` | The `STOP` signal stopped it (`do_signal_stop`). |
-| `python3 <defunct>` | `Z` (zombie) | It has exited. Its parent (PID 4109) has not read its exit code. `<defunct>` means zombie. |
+| `sleep` (third, PID 4109) | `S` (sleeping) | This is `sleep 600`, the parent of the zombie. It waits for a timer and never reads its child's exit code. |
+| `sleep` (PID 4110, PPID 4109) | `Z` (zombie) | This is `sleep 1`. It has exited. Its parent (PID 4109) has not read its exit code. In `ps aux` the same process shows as `[sleep] <defunct>`. |
 | `dd` | `D` (uninterruptible sleep, usually waiting for the disk) | It waits for the disk (`blk_mq_get_tag` is in the block layer). |
 
 **Important facts about each state:**
@@ -1690,12 +1762,12 @@ ps -o pid,ppid,stat,ni,pri,wchan:20,comm -u jegan | grep -E 'STAT|stress|sleep|p
 The kernel shows information about every process in the folder `/proc/<PID>/`. The file `status` contains the state.
 
 ```bash
-grep -E 'State|Threads|ctxt' /proc/$(pgrep -n sleep)/status
+grep -E 'State|Threads|ctxt' /proc/$T_PID/status
 ```
 
 | Part | Meaning |
 |------|---------|
-| `pgrep -n sleep` | Print the PID (Process ID) of the newest (`-n`) process named `sleep`. This is the stopped one. |
+| `$T_PID` | The PID (Process ID) of the stopped `sleep` that you saved in Step 4. Run this step in the same terminal as Step 4. |
 | `/proc/<PID>/status` | A text file with the state, memory and counters of that process. |
 | `grep -E 'State\|Threads\|ctxt'` | Show only the lines that contain these terms. |
 
@@ -1722,17 +1794,16 @@ nonvoluntary_ctxt_switches: 0
 #### Cleanup
 
 ```bash
-pkill stress-ng; pkill -CONT sleep; pkill sleep; pkill -f 'os.fork'; pkill dd; rm -f ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/ddtest
+pkill stress-ng; pkill -CONT sleep; pkill sleep; pkill dd; rm -f ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/ddtest
 ```
 
 | Command | What it does |
 |---------|--------------|
 | `pkill stress-ng` | Stop the CPU (Central Processing Unit) load. |
 | `pkill -CONT sleep` | Continue the stopped `sleep`, so the next command can end it. |
-| `pkill sleep` | Stop both `sleep` processes. |
-| `pkill -f 'os.fork'` | Stop the Python parent. `-f` matches the full command line. When the parent exits, the zombie goes away too. |
+| `pkill sleep` | Stop all `sleep` processes. When `sleep 600`, the parent of the zombie, ends, the zombie goes away too. |
 | `pkill dd` | Stop `dd`. |
-| `rm -f ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/ddtest` | Delete the 3 GB test file. |
+| `rm -f ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/ddtest` | Delete the test file. |
 
 #### Summary
 
@@ -1828,7 +1899,7 @@ exit_group(0)                           = ?
 
 Between **exit** and **wait**, the child is a **zombie** (state `Z`). Normally this time is very short, because the parent calls `wait4` at once.
 
-In Lab 2.1, the Python parent never called `wait`. So the child stayed a zombie for 600 seconds. If you see many zombies on a server, the parent program has a bug: it does not call `wait`.
+In Lab 2.1, the parent `sleep 600` never called `wait`. So the child stayed a zombie for 600 seconds. If you see many zombies on a server, the parent program has a bug: it does not call `wait`.
 
 #### Summary
 
@@ -2141,17 +2212,20 @@ Each step of 1 in the nice value changes the CPU (Central Processing Unit) share
 
 #### Step 3: Reverse the split with `renice`
 
-Find the PID (Process ID) of the nice 10 task in your `ps` output (5405 in the sample). Then give it a higher priority than the other task:
+Find the PID (Process ID) of the nice 10 task, and give it a higher priority than the other task:
 
 ```bash
-sudo renice -n -5 -p 5405
+P10=$(ps -o pid=,ni= -C stress-ng-cpu | awk '$2 == 10 {print $1}'); echo $P10
+sudo renice -n -5 -p $P10
 ```
 
 | Part | Meaning |
 |------|---------|
 | `renice` | Change the nice value of a running process. |
 | `-n -5` | The new nice value: -5. |
-| `-p 5405` | The PID (Process ID) of the process. Use your own PID (Process ID). |
+| `ps -o pid=,ni= -C stress-ng-cpu` | Print the PID (Process ID) and nice value of each worker, without a heading line (`=`). |
+| `awk '$2 == 10 {print $1}'` | Keep the PID (Process ID) of the worker with nice 10. In the sample this is 5405. |
+| `-p $P10` | The PID (Process ID) of the process. |
 | `sudo` | Needed, because only root can lower a nice value. |
 
 Measure again:
@@ -3886,7 +3960,7 @@ Now start one load:
 
 ```bash
 stress-ng --cpu $(( $(nproc) * 2 )) --timeout 120s &>/dev/null &    # load A
-taskset -c 2 stress-ng --cpu 1 --timeout 120s &>/dev/null &         # load B
+taskset -c 1 stress-ng --cpu 1 --timeout 120s &>/dev/null &         # load B
 fio --name=t --filename=$HOME/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/t.dat --size=512M --rw=randwrite --bs=4k --direct=1 --numjobs=$(nproc) --time_based --runtime=120 &> /tmp/fio-t.log &   # load C
 ```
 
@@ -3908,7 +3982,7 @@ Use the table to find out which load it is. Write down:
 | Load | What you should find |
 |------|----------------------|
 | A | `vmstat r` about 2 x `nproc` (8 on the lab VM (Virtual Machine)), CPU (Central Processing Unit) pressure high: CPU (Central Processing Unit) saturation. |
-| B | `mpstat -P ALL`: CPU (Central Processing Unit) 2 at 100%, other CPUs (Central Processing Units) idle. One single-threaded task. |
+| B | `mpstat -P ALL`: CPU (Central Processing Unit) 1 at 100%, other CPUs (Central Processing Units) idle. One single-threaded task. |
 | C | `vmstat b` high, `wa` (waiting for disk) high, CPUs (Central Processing Units) mostly idle: disk I/O (Input/Output). |
 
 ---
@@ -3941,7 +4015,7 @@ Your task: find out whether the cause is CPU (Central Processing Unit) utilisati
 ### Before you begin
 
 - You finished Lab 1.1, so `~/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/scripts/first60.sh` exists.
-- The folders `~/linux-for-site-reliability-engineers-dec2026-malaysia/Day1` and `~/linux-for-site-reliability-engineers-dec2026-malaysia/evidence` exist. If not, run `mkdir -p ~/linux-for-site-reliability-engineers-dec2026-malaysia/{day1,evidence}`.
+- The folders `~/linux-for-site-reliability-engineers-dec2026-malaysia/Day1` and `~/linux-for-site-reliability-engineers-dec2026-malaysia/evidence` exist. If not, run `mkdir -p ~/linux-for-site-reliability-engineers-dec2026-malaysia/{Day1,evidence}`.
 - Time needed: 60 minutes.
 
 Files for this lab (in the [scripts](scripts/) folder): [`orders-api.py`](scripts/orders-api.py), [`measure.sh`](scripts/measure.sh). The steps below create the same files with `cat`, so you can use either.
@@ -4022,14 +4096,14 @@ chmod +x orders-api.py measure.sh
 #### Step A3: Start the API as a service
 
 ```bash
-sudo systemd-run --unit=orders-api -p User=jegan ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/orders-api.py
+sudo systemd-run --unit=orders-api -p User=$USER $HOME/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/orders-api.py
 ```
 
 | Part | Meaning |
 |------|---------|
 | `systemd-run` | Start a command as a temporary (transient) systemd service. |
 | `--unit=orders-api` | Name the service `orders-api.service`. |
-| `-p User=jegan` | Run the program as the user `jegan`, not as root. |
+| `-p User=$USER` | Run the program as your user, not as root. `$USER` is your Linux user name, for example `jegan`. |
 
 The API (Application Programming Interface) now runs like a real background service (a **daemon**), with its own cgroup.
 

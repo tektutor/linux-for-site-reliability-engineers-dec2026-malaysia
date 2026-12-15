@@ -492,7 +492,7 @@ Before any BPF (Berkeley Packet Filter) program runs, the kernel **verifier** ch
 #### Step 1: Load a safe program and show the verifier statistics
 
 ```bash
-sudo bpftrace -v -e 'tracepoint:syscalls:sys_enter_openat { @[comm] = count(); } interval:s:2 { exit(); }' 2>&1 | grep -iE 'processed|attach|verifier' | head -4
+sudo bpftrace -v -e 'tracepoint:syscalls:sys_enter_openat { @[comm] = count(); } interval:s:2 { exit(); }' 2>&1 | grep '^processed'
 ```
 
 | Part | Meaning |
@@ -505,7 +505,6 @@ sudo bpftrace -v -e 'tracepoint:syscalls:sys_enter_openat { @[comm] = count(); }
 **Sample output:**
 
 ```text
-Attaching 2 probes...
 processed 31 insns (limit 1000000) max_states_per_insn 0 total_states 2 peak_states 2 mark_read 1
 processed 9 insns (limit 1000000) max_states_per_insn 0 total_states 0 peak_states 0 mark_read 0
 ```
@@ -517,18 +516,23 @@ The verifier checked the two programs: 31 and 9 instructions. The limit is 1 mil
 #### Step 2: Try to load a program that never ends
 
 ```bash
-sudo bpftrace -e 'BEGIN { $i = 0; while ($i >= 0) { $i++; } }' 2>&1 | tail -4
+sudo bpftrace -v -e 'BEGIN { $i = 0; while ($i >= 0) { @n = $i; $i++; } }' 2>&1 | grep -E 'too large|^processed|^ERROR'
 ```
 
 The loop `while ($i >= 0)` has no end that the verifier can prove.
 
+| Part | Meaning |
+|------|---------|
+| `-v` | Verbose: print the verifier log when the kernel refuses the program. |
+| `@n = $i;` | Write `$i` to a map on every turn of the loop. Without this line, the loop does nothing that anyone can see. Then the compiler removes the whole loop, the program loads, and `bpftrace` waits for ever. |
+| `grep -E 'too large\|^processed\|^ERROR'` | Keep only the verifier result and the error. The full log has thousands of lines. |
+
 **Sample output:**
 
 ```text
-ERROR: Error loading BPF program for BEGIN_1.
-Kernel error log:
 BPF program is too large. Processed 1000001 insn
-processed 1000001 insns (limit 1000000) max_states_per_insn 4 total_states 10910 peak_states 10910 mark_read 1
+processed 1000001 insns (limit 1000000) max_states_per_insn 4 total_states 9742 peak_states 9742 mark_read 0
+ERROR: Error: Failed to load program, verification log buffer not big enough, try increasing the BPFTRACE_LOG_SIZE environment variable beyond the current value of 1000000 bytes
 ```
 
 ---
@@ -541,7 +545,7 @@ The verifier walks **every possible path** through the program before it can run
 - It reads only memory it is allowed to read.
 - It checks pointers before it uses them.
 
-The loop in Step 2 has no provable end. The verifier stops after 1 million instructions, and the kernel refuses to load the program.
+The loop in Step 2 has no provable end. The verifier stops after 1 million instructions, and the kernel refuses to load the program. The last `ERROR` line only says that the log is long. The important line is `BPF program is too large`.
 
 **This is why eBPF is safe for production:** a mistake in your script cannot hang or crash the kernel.
 
@@ -1010,10 +1014,10 @@ The command uses double quotes, so the shell replaces `$LIBC`. The inner quotes 
 #### Step 1: Create some read activity (second terminal)
 
 ```bash
-dd if=/dev/zero of=/dev/null bs=1M count=1000
+for i in $(seq 20); do dd if=/dev/zero of=/dev/null bs=1M count=1000 status=none; sleep 1; done
 ```
 
-Start it right before Step 2, or run it a few times while Step 2 runs.
+One `dd` reads 1 GB in less than a second. The loop runs it 20 times, once a second, so it keeps reading for about 20 seconds. Start Step 2 while the loop runs.
 
 ---
 
@@ -1046,14 +1050,14 @@ interval:s:5 {
 Attaching 2 probes...
 @bytes[gnome-shell]: 61440
 @bytes[sshd-session]: 182212
-@bytes[dd]: 1048576000
+@bytes[dd]: 5242880000
 
 @avg[dd]: 1048576
 @avg[sshd-session]: 412
 ...
 ```
 
-**How to read the output:** `dd` read 1 GB in total, 1 MB (1,048,576 bytes) on average per read. `sshd-session` reads small pieces of 412 bytes on average.
+**How to read the output:** `dd` read about 5 GB in the 5 seconds (about one run of 1 GB each second), 1 MB (1,048,576 bytes) on average per read. `sshd-session` reads small pieces of 412 bytes on average.
 
 ---
 
@@ -1110,7 +1114,8 @@ tracepoint:sched:sched_switch /@qtime[args.next_pid]/ {
   @runq_us = hist((nsecs - @qtime[args.next_pid]) / 1000);
   delete(@qtime[args.next_pid]);
 }
-interval:s:10 { exit(); }'
+interval:s:10 { exit(); }
+END { clear(@qtime); }'
 ```
 
 | Line | Meaning |
@@ -1118,6 +1123,7 @@ interval:s:10 { exit(); }'
 | `sched_wakeup, sched_wakeup_new` | A task is woken up, or a new task is ready: save the time. |
 | `sched_switch /@qtime[args.next_pid]/` | The woken task gets a CPU (Central Processing Unit). |
 | `hist((nsecs - ...) / 1000)` | Add the waiting time in microseconds to the histogram. |
+| `END { clear(@qtime); }` | At the end, empty the helper map `@qtime`. Without this, `bpftrace` also prints every task that was still waiting, after the histogram. |
 
 **At the same time, in Terminal 2:**
 
@@ -1158,7 +1164,8 @@ tracepoint:block:block_rq_complete /@start[args.dev, args.sector]/ {
   @disk_us = hist((nsecs - @start[args.dev, args.sector]) / 1000);
   delete(@start[args.dev, args.sector]);
 }
-interval:s:10 { exit(); }'
+interval:s:10 { exit(); }
+END { clear(@start); }'
 ```
 
 The key is the device **and** the sector, so each request is matched with its own completion.
@@ -1225,34 +1232,49 @@ cd ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day3 && gcc -O1 -g -o
 
 ```bash
 cd ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day4
-sudo bpftrace -e 'profile:hz:99 /comm == "pricing"/ { @[ustack(5)] = count(); }' -c ./pricing | tail -14
+sudo -v
+./pricing > /dev/null &
+sudo bpftrace -e 'profile:hz:99 /comm == "pricing"/ { @[ustack(5)] = count(); } interval:s:2 { exit(); }' | tail -14
 ```
 
 | Part | Meaning |
 |------|---------|
 | `profile:hz:99` | Take a sample 99 times per second on each CPU (Central Processing Unit). |
 | `/comm == "pricing"/` | Only when `pricing` is on the CPU (Central Processing Unit). |
+| `sudo -v` | Ask for your password now, so `bpftrace` starts at once. |
+| `./pricing > /dev/null &` | Start `pricing` in the background. It runs for about 3 seconds. |
 | `@[ustack(5)] = count()` | Count samples for each unique 5-level user stack. |
+| `interval:s:2 { exit(); }` | Stop after 2 seconds, while `pricing` still runs. `bpftrace` turns the addresses into function names when it prints the result, and it can do that only while the process exists. With `-c ./pricing`, the process has ended, and you see only addresses such as `0x55d4858a43e8`. |
 
 **Sample output:**
 
 ```text
 @[
     __strlen_avx2+38
-    build_label+56
-    main+342
-    __libc_start_call_main+122
-]: 43
-@[
-    find_product+29
     main+299
     __libc_start_call_main+122
-    __libc_start_main@@GLIBC_2.34+139
+    __libc_start_main_impl+139
     _start+37
-]: 207
+]: 12
+@[
+    find_product+33
+    __libc_start_call_main+122
+    __libc_start_main_impl+139
+    _start+37
+]: 11
+@[
+    find_product+24
+    __libc_start_call_main+122
+    __libc_start_main_impl+139
+    _start+37
+]: 168
 ```
 
-**How to read the output:** each block is one stack, from the running function (top) to `_start` (bottom), with the number of samples. `find_product` has the most samples (207), then `strlen` called from `build_label` (43). This matches the Day 4 profile.
+**How to read the output:**
+
+- Each block is one stack, from the running function (top) to `_start` (bottom), with the number of samples.
+- `find_product` has the most samples. It appears in several blocks, one for each instruction (`+24`, `+33`). Add them up: 168 + 11 = 179. This matches the Day 4 profile.
+- `main` is missing under `find_product`, and `build_label` is missing under `strlen`. `bpftrace` walks the stack with frame pointers. `find_product` and `strlen` call no other function, so they have no frame pointer, and their direct caller is lost. In Day 4 you solved this with `perf record --call-graph dwarf`. `bpftrace` can only use frame pointers.
 
 ---
 

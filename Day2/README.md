@@ -117,7 +117,7 @@ free -g | head -2
 
 - The commands that create CPU (Central Processing Unit) load use `$(nproc)`, for example `stress-ng --cpu $(( $(nproc) * 2 ))`. `$(nproc)` is the number of CPUs (Central Processing Units) of your machine. So the same command creates the right load on the lab VM (Virtual Machine) and on my laptop. You do not need to change these commands.
 - The sample outputs come from the 4-CPU lab VM (Virtual Machine). On a machine with more CPUs (Central Processing Units), your numbers are bigger. The pattern is the same.
-- The memory labs calculate the load from `MemTotal`, so they also work on any machine. On a machine with 64 GB, they take longer. For example, `leak.py` in Lab 5.4 takes about 2 to 3 minutes to fill 64 GB, instead of about 30 seconds on the lab VM (Virtual Machine).
+- The memory labs calculate the load from `MemTotal`, so they also work on any machine. For example, `leak.py` in Lab 5.4 adds 1% of the RAM (Random Access Memory) every 0.5 seconds, so it fills 8 GB and 64 GB in the same time, about 50 seconds.
 
 ---
 
@@ -410,7 +410,7 @@ Committed_AS:    5021336 kB
 ```bash
 python3 - <<'EOF' &
 import mmap, time
-m = mmap.mmap(-1, 1 << 30)              # reserve 1 GiB of virtual memory
+m = mmap.mmap(-1, 1 << 30, flags=mmap.MAP_PRIVATE)   # reserve 1 GiB of private virtual memory
 for off in range(0, 100 << 20, 4096):   # touch 100 MiB, one byte per 4 KiB page
     m[off] = 1
 time.sleep(120)
@@ -423,7 +423,7 @@ sleep 2
 | Line | Meaning |
 |------|---------|
 | `python3 - <<'EOF' &` | Run the Python code between the `EOF` markers, in the background. |
-| `mmap.mmap(-1, 1 << 30)` | Reserve 1 GiB (`1 << 30` bytes) of anonymous memory. |
+| `mmap.mmap(-1, 1 << 30, flags=mmap.MAP_PRIVATE)` | Reserve 1 GiB (`1 << 30` bytes) of anonymous memory. `MAP_PRIVATE` makes it private to this process. Without it, Python makes shared memory, and the touched pages show in `RssShmem`, not in `RssAnon`. |
 | `for off in range(0, 100 << 20, 4096)` | Go through the first 100 MiB (mebibytes), one page (4096 bytes) at a time. |
 | `m[off] = 1` | Write one byte in each page. This **touches** the page. |
 | `time.sleep(120)` | Keep the process alive for 2 minutes. |
@@ -895,14 +895,19 @@ Files for this lab: [`leak.py`](scripts/leak.py). The steps below create the sam
 ```bash
 cat > ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day2/leak.py <<'EOF'
 #!/usr/bin/env python3
-# leak.py: allocate and touch 100 MiB every 0.2 s until killed
-import time
+# leak.py: allocate and touch 1% of the RAM (Random Access Memory) every 0.5 s until killed
+import mmap, time
+with open('/proc/meminfo') as f:
+    total = int(f.readline().split()[1]) * 1024    # MemTotal, in bytes
+step = total // 100                                 # 1% of RAM for each step
+page = mmap.PAGESIZE                                # 4096 bytes on the lab VM
 hold = []
 while True:
-    b = bytearray(100 << 20)
-    b[::4096] = b'x' * len(b[::4096])
+    b = bytearray(step)
+    b[::page] = b'x' * len(b[::page])               # write one byte in every page
     hold.append(b)
-    time.sleep(0.2)
+    print(f"held {len(hold) * step >> 20} MiB", flush=True)
+    time.sleep(0.5)
 EOF
 ```
 
@@ -910,10 +915,14 @@ EOF
 
 | Line | Meaning |
 |------|---------|
-| `bytearray(100 << 20)` | Allocate 100 MiB (mebibytes). |
-| `b[::4096] = ...` | Write one byte in every page, so all pages are in RAM (Random Access Memory). |
+| `total = ...` | Read `MemTotal` from `/proc/meminfo`: the RAM (Random Access Memory) of the machine, in KiB (kibibytes). Multiply by 1024 to get bytes. |
+| `step = total // 100` | Each step is 1% of the RAM (Random Access Memory): about 80 MiB (mebibytes) on the 8 GB lab VM (Virtual Machine), about 640 MiB (mebibytes) on my 64 GB laptop. |
+| `page = mmap.PAGESIZE` | The size of one memory page: 4096 bytes on the lab VM (Virtual Machine). |
+| `bytearray(step)` | Allocate one step. The kernel gives real RAM (Random Access Memory) to a page only when the program writes to it. |
+| `b[::page] = ...` | Write one byte in **every** page, so every page of the step is in RAM (Random Access Memory). |
 | `hold.append(b)` | Keep a reference, so the memory is never freed. |
-| `time.sleep(0.2)` | Wait 0.2 seconds, then allocate again. This is 500 MiB (mebibytes) per second. |
+| `print(...)` | Print how much memory the program holds. |
+| `time.sleep(0.5)` | Wait 0.5 seconds, then allocate again. 100 steps of 1% take about 50 seconds, on any machine size. |
 
 ---
 
@@ -952,7 +961,21 @@ watch -n 1 "systemctl show -p MemoryCurrent leaky; cat /proc/pressure/memory"
 | `watch -n 1 "..."` | Run the commands every 1 second and show the result on a clear screen. |
 | `systemctl show -p MemoryCurrent leaky` | The memory used by the `leaky` service, in bytes. |
 
-`MemoryCurrent` grows quickly. After about a minute, the process is killed and the value stops. Press `Ctrl+C` to leave `watch`.
+`MemoryCurrent` grows by about 2% of the RAM (Random Access Memory) every second. After about 40 to 50 seconds, the process is killed and the value stops. Press `Ctrl+C` to leave `watch`.
+
+The program also prints its progress to the journal of the service:
+
+```bash
+journalctl -u leaky -n 3 --no-pager -o cat
+```
+
+**Sample output (8 GB lab VM (Virtual Machine)):**
+
+```text
+held 6240 MiB
+held 6320 MiB
+held 6400 MiB
+```
 
 ---
 
@@ -1558,6 +1581,7 @@ The three numbers are: descriptors allocated now, allocated but unused, and the 
 ```bash
 dd if=/dev/zero of=$HOME/linux-for-site-reliability-engineers-dec2026-malaysia/Day2/big.log bs=1M count=2048 status=none
 tail -f $HOME/linux-for-site-reliability-engineers-dec2026-malaysia/Day2/big.log > /dev/null &
+TAIL_PID=$!
 ```
 
 `tail -f` opens the file and keeps it open, as a program that writes a log file would.
@@ -1635,11 +1659,11 @@ tail    9302 jegan  3r   REG    8,2 2147483648     0 1311022 /home/jegan/linux-f
 ##### Step B5: Free the space
 
 ```bash
-kill %1
+kill $TAIL_PID
 df -h /
 ```
 
-`%1` is job number 1 in this shell: the `tail` command. After it stops, `df` shows 2 GB less used space.
+`$TAIL_PID` is the PID (Process ID) of the `tail` command, saved in Step B1. Run this in the same terminal. After it stops, `df` shows 2 GB less used space.
 
 On production, the same thing happens when a log file is rotated (renamed or deleted) but the program that writes it is not restarted. The result: "the disk is full, but there are no big files".
 
@@ -2470,11 +2494,22 @@ In this lab you will see how much slower writes are with `fsync`, and how writeb
 
 ---
 
+#### Step 0: Create the test file
+
+```bash
+dd if=/dev/zero of=$HOME/linux-for-site-reliability-engineers-dec2026-malaysia/Day2/w.dat bs=1M count=512 conv=fsync status=progress
+ls -lh ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day2/w.dat
+```
+
+**What this command does:** it creates the 512 MB test file `w.dat` for Steps 1 and 2. `conv=fsync` writes the file to the disk before `dd` ends. `ls -lh` must show `512M`.
+
+---
+
 #### Step 1: Buffered writes
 
 ```bash
 fio --name=buffered --filename=$HOME/linux-for-site-reliability-engineers-dec2026-malaysia/Day2/w.dat --size=512M --rw=write --bs=4k \
-    --ioengine=psync --runtime=20 --time_based | grep -E 'write:|lat \(usec\).*avg'
+    --ioengine=psync --runtime=20 --time_based | grep -E 'write:| lat \((n|u|m)sec\)'
 ```
 
 | Part | Meaning |
@@ -2482,6 +2517,7 @@ fio --name=buffered --filename=$HOME/linux-for-site-reliability-engineers-dec202
 | `--rw=write` | Sequential writes. |
 | `--ioengine=psync` | Normal `pwrite` system calls, one at a time. |
 | No `--direct=1` | Writes go into the page cache. |
+| `grep -E 'write:\| lat \((n\|u\|m)sec\)'` | Keep the summary line and the total latency line. `fio` prints latency in `nsec`, `usec` or `msec` (nanoseconds, microseconds or milliseconds), whichever fits the numbers. |
 
 ---
 
@@ -2489,7 +2525,7 @@ fio --name=buffered --filename=$HOME/linux-for-site-reliability-engineers-dec202
 
 ```bash
 fio --name=fsync --filename=$HOME/linux-for-site-reliability-engineers-dec2026-malaysia/Day2/w.dat --size=512M --rw=write --bs=4k \
-    --ioengine=psync --fsync=1 --runtime=20 --time_based | grep -E 'write:|sync \(usec\)|lat \(usec\).*avg'
+    --ioengine=psync --fsync=1 --runtime=20 --time_based | grep -E 'write:| lat \((n|u|m)sec\)|sync \((n|u|m)sec\)'
 ```
 
 `--fsync=1` calls `fsync` after every write, like a database commit.
@@ -3166,6 +3202,7 @@ Files for this lab: [`closewait.py`](scripts/closewait.py). The steps below crea
 ```bash
 for i in $(seq 200); do curl -s -o /dev/null http://10.10.0.2:9090/item.bin; done
 ss -Htan state time-wait | wc -l
+sudo ip netns exec backend ss -Htan state time-wait | wc -l
 ```
 
 | Part | Meaning |
@@ -3173,10 +3210,16 @@ ss -Htan state time-wait | wc -l
 | `for i in $(seq 200); do curl ...; done` | Send 200 short HTTP (Hypertext Transfer Protocol) requests. Each `curl` opens and closes its own connection. |
 | `ss -Htan state time-wait` | List TCP (Transmission Control Protocol) sockets in state TIME-WAIT. `-H` does not print the header line. |
 | `wc -l` | Count them. |
+| `sudo ip netns exec backend ss ...` | The same count inside the `backend` namespace: the server side of the connections. |
 
-**Sample output:** `200`
+**Sample output:**
 
-The side that closes the connection first keeps it in **TIME-WAIT for 60 seconds**. This makes sure late packets from the old connection do not mix with a new one. Run the `ss` command again after 60 seconds: the count drops to 0.
+```text
+55
+172
+```
+
+The side that closes the connection first keeps it in **TIME-WAIT for 60 seconds**. This makes sure late packets from the old connection do not mix with a new one. Here both sides close: the Python server closes after it sends the reply, and `curl` closes after it reads it. So most TIME-WAIT entries are on the server side (172), some are on the VM (Virtual Machine) side (55), and a few connections are in TIME-WAIT on both sides. Your numbers will be different, but the two numbers together are about 200 or more. Run the `ss` commands again after 60 seconds: both counts drop to 0.
 
 ---
 
