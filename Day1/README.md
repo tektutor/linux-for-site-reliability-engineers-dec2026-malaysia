@@ -489,7 +489,7 @@ In this lab you will:
 
 #### Before you begin
 
-- You are logged in to the lab VM (Virtual Machine) as the user `trainee`.
+- You are logged in to the lab VM (Virtual Machine) as the user `jegan`.
 - Open a terminal: press `Ctrl+Alt+T`.
 - Time needed: 30 minutes.
 
@@ -508,7 +508,7 @@ In this lab you will:
 
 #### Step 1: Go to the lab repository and create the evidence folder
 
-All labs in this course work inside the course repository that you cloned from GitHub: `~/linux-for-site-reliability-engineers-dec2026-malaysia`. The `~` sign means your home folder, `/home/trainee`. Each day has its own folder (`Day1` to `Day5`). The scripts for each day are in its `scripts` folder.
+All labs in this course work inside the course repository that you cloned from GitHub: `~/linux-for-site-reliability-engineers-dec2026-malaysia`. The `~` sign means your home folder, `/home/jegan`. Each day has its own folder (`Day1` to `Day5`). The scripts for each day are in its `scripts` folder.
 
 If you have not cloned the repository yet, do it first:
 
@@ -698,7 +698,7 @@ sudo dmesg -T | tail -20
 
 | Part | Meaning |
 |------|---------|
-| `sudo` | Run the command as the administrator (root). On Ubuntu, `dmesg` needs root. It asks for the `trainee` password. |
+| `sudo` | Run the command as the administrator (root). On Ubuntu, `dmesg` needs root. It asks for the `jegan` password. |
 | `dmesg` | Display messages. Prints the kernel message buffer. |
 | `-T` | Show each time as a normal date and time, not as seconds since boot. |
 | `\|` | Pipe. Sends the output of the first command to the second command. |
@@ -869,7 +869,7 @@ pidstat 1 1
 
 | Column | Meaning |
 |--------|---------|
-| `UID` | User ID of the owner. `1000` is `trainee`. `0` is root. |
+| `UID` | User ID of the owner. `1000` is `jegan`. `0` is root. |
 | `PID` | Process ID. |
 | `%CPU` | Percent of one CPU (Central Processing Unit) used by this process. 100 means one full CPU (Central Processing Unit). |
 | `%wait` | Percent of time the process was ready to run but waited for a CPU (Central Processing Unit). High values mean CPU (Central Processing Unit) saturation. |
@@ -1076,7 +1076,7 @@ MiB Mem :   7940.0 total,   5680.2 free,   1322.5 used,   1370.1 buff/cache
 MiB Swap:   4095.0 total,   4095.0 free,      0.0 used.   6617.5 avail Mem
 
     PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
-   2214 trainee   20   0 4851232 312400 128840 S   2.0   3.8   0:41.12 gnome-shell
+   2214 jegan   20   0 4851232 312400 128840 S   2.0   3.8   0:41.12 gnome-shell
 ```
 
 **Column headings in this output:**
@@ -1177,7 +1177,7 @@ The script runs for about 15 seconds, because `vmstat`, `iostat` and the other t
 **Expected output:**
 
 ```text
-saved /home/trainee/linux-for-site-reliability-engineers-dec2026-malaysia/evidence/first60-20261207-093015.txt
+saved ~/linux-for-site-reliability-engineers-dec2026-malaysia/evidence/first60-20261207-093015.txt
 ```
 
 ---
@@ -1470,7 +1470,7 @@ Every Linux process is always in one **state**. The state tells you what the pro
 
 #### Before you begin
 
-- You are logged in to the lab VM (Virtual Machine) as `trainee`, in a terminal.
+- You are logged in to the lab VM (Virtual Machine) as `jegan`, in a terminal.
 - The folder `~/linux-for-site-reliability-engineers-dec2026-malaysia/Day1` exists. If not: `mkdir -p ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day1`
 - Time needed: 20 minutes.
 
@@ -1587,7 +1587,7 @@ While `dd` waits for the disk, it is in state `D` (uninterruptible sleep, usuall
 #### Step 7: Read the states with `ps`
 
 ```bash
-ps -o pid,ppid,stat,ni,pri,wchan:20,comm -u trainee | grep -E 'STAT|stress|sleep|python|dd'
+ps -o pid,ppid,stat,ni,pri,wchan:20,comm -u jegan | grep -E 'STAT|stress|sleep|python|dd'
 ```
 
 | Part | Meaning |
@@ -1598,7 +1598,7 @@ ps -o pid,ppid,stat,ni,pri,wchan:20,comm -u trainee | grep -E 'STAT|stress|sleep
 | `pri` | Priority used by the scheduler. |
 | `wchan:20` | Wait channel: the kernel function where the process sleeps. 20 characters wide. |
 | `comm` | Command name. |
-| `-u trainee` | Only processes owned by `trainee`. |
+| `-u jegan` | Only processes owned by `jegan`. |
 | `grep -E 'STAT\|stress\|...'` | Keep the header line (`STAT`) and the lines for our test processes. |
 
 **Sample output:**
@@ -1733,7 +1733,7 @@ In this lab you will use `strace` to see these four system calls.
 
 #### Before you begin
 
-- You are logged in to the lab VM (Virtual Machine) as `trainee`, in a terminal.
+- You are logged in to the lab VM (Virtual Machine) as `jegan`, in a terminal.
 - Time needed: 10 minutes.
 
 **Terms used in this lab**
@@ -1826,7 +1826,7 @@ In this lab you will measure both types. First with fewer tasks than CPUs (Centr
 
 #### Before you begin
 
-- You are logged in to the lab VM (Virtual Machine) as `trainee`, in a terminal.
+- You are logged in to the lab VM (Virtual Machine) as `jegan`, in a terminal.
 - Time needed: 20 minutes.
 
 **Terms used in this lab**
@@ -2017,7 +2017,7 @@ In this lab you will put two tasks on the same CPU (Central Processing Unit), gi
 
 #### Before you begin
 
-- You are logged in to the lab VM (Virtual Machine) as `trainee`, in a terminal.
+- You are logged in to the lab VM (Virtual Machine) as `jegan`, in a terminal.
 - Time needed: 15 minutes.
 
 **Terms used in this lab**
@@ -2188,7 +2188,7 @@ pkill stress-ng
 
 #### Before you begin
 
-- You are logged in to the lab VM (Virtual Machine) as `trainee`, in a terminal.
+- You are logged in to the lab VM (Virtual Machine) as `jegan`, in a terminal.
 - The folder `~/linux-for-site-reliability-engineers-dec2026-malaysia/Day1` exists.
 - Time needed: 20 minutes. Most of the time you wait and watch.
 
@@ -2493,7 +2493,7 @@ In this lab you will:
 
 #### Before you begin
 
-- You are logged in to the lab VM (Virtual Machine) as `trainee`, in a terminal.
+- You are logged in to the lab VM (Virtual Machine) as `jegan`, in a terminal.
 - The Module 3 background load is running. All Module 3 labs (3.1 to 3.7) use it, so every tool has something to show. If you have not started it yet, or it has stopped (it runs for 15 minutes), start it now:
 
 ```bash
@@ -2562,10 +2562,10 @@ ps -eo pid,ppid,user,ni,stat,psr,pcpu,pmem,rss,etime,comm --sort=-pcpu | head -6
 
 ```text
     PID    PPID USER      NI STAT PSR %CPU %MEM   RSS     ELAPSED COMMAND
-   6012    6010 trainee    0 R      1 79.6  0.0  4528       01:12 stress-ng-cpu
-   6013    6010 trainee    0 R      3 79.4  0.0  4528       01:12 stress-ng-cpu
-   6022    6020 trainee    0 S      2 21.8  0.0  4480       01:11 stress-ng-switch
-   1855    1611 trainee    0 Ssl    0  1.2  3.1 254020    01:20:44 gnome-shell
+   6012    6010 jegan    0 R      1 79.6  0.0  4528       01:12 stress-ng-cpu
+   6013    6010 jegan    0 R      3 79.4  0.0  4528       01:12 stress-ng-cpu
+   6022    6020 jegan    0 S      2 21.8  0.0  4480       01:11 stress-ng-switch
+   1855    1611 jegan    0 Ssl    0  1.2  3.1 254020    01:20:44 gnome-shell
 ```
 
 **Column headings in this output:**
@@ -2631,7 +2631,7 @@ Keep the background load running for the next lab.
 
 #### Before you begin
 
-- You are logged in to the lab VM (Virtual Machine) as `trainee`, in a terminal.
+- You are logged in to the lab VM (Virtual Machine) as `jegan`, in a terminal.
 - The Module 3 background load is running. All Module 3 labs (3.1 to 3.7) use it, so every tool has something to show. If you have not started it yet, or it has stopped (it runs for 15 minutes), start it now:
 
 ```bash
@@ -2756,7 +2756,7 @@ Keep the background load running for the next lab.
 
 #### Before you begin
 
-- You are logged in to the lab VM (Virtual Machine) as `trainee`, in a terminal.
+- You are logged in to the lab VM (Virtual Machine) as `jegan`, in a terminal.
 - The Module 3 background load is running. All Module 3 labs (3.1 to 3.7) use it, so every tool has something to show. If you have not started it yet, or it has stopped (it runs for 15 minutes), start it now:
 
 ```bash
@@ -2871,7 +2871,7 @@ Keep the background load running for the next lab.
 
 #### Before you begin
 
-- You are logged in to the lab VM (Virtual Machine) as `trainee`, in a terminal.
+- You are logged in to the lab VM (Virtual Machine) as `jegan`, in a terminal.
 - The Module 3 background load is running (see Lab 3.1, "Before you begin"). Check with `pgrep -a stress-ng`. If nothing is listed, start it again:
 
 ```bash
@@ -3003,7 +3003,7 @@ Keep the background load running for the next lab.
 
 #### Before you begin
 
-- You are logged in to the lab VM (Virtual Machine) as `trainee`, in a terminal.
+- You are logged in to the lab VM (Virtual Machine) as `jegan`, in a terminal.
 - The Module 3 background load is running (see Lab 3.1, "Before you begin"). Check with `pgrep -a stress-ng`. If nothing is listed, start it again:
 
 ```bash
@@ -3113,7 +3113,7 @@ Keep the background load running for the next lab.
 
 #### Before you begin
 
-- You are logged in to the lab VM (Virtual Machine) as `trainee`, in a terminal.
+- You are logged in to the lab VM (Virtual Machine) as `jegan`, in a terminal.
 - The Module 3 background load is running (see Lab 3.1, "Before you begin"). Check with `pgrep -a stress-ng`. If nothing is listed, start it again:
 
 ```bash
@@ -3205,7 +3205,7 @@ The first question in every incident is: **when did it start?** `sar` history an
 
 #### Before you begin
 
-- You are logged in to the lab VM (Virtual Machine) as `trainee`, in a terminal.
+- You are logged in to the lab VM (Virtual Machine) as `jegan`, in a terminal.
 - The Module 3 background load is running (see Lab 3.1, "Before you begin"). Check with `pgrep -a stress-ng`. If nothing is listed, start it again:
 
 ```bash
@@ -3472,7 +3472,7 @@ While it runs, use the VM (Virtual Machine) in a normal way: open Firefox, brows
 **Expected output (after 5 minutes):**
 
 ```text
-baseline saved in /home/trainee/linux-for-site-reliability-engineers-dec2026-malaysia/evidence/baseline-20261207-1020
+baseline saved in ~/linux-for-site-reliability-engineers-dec2026-malaysia/evidence/baseline-20261207-1020
 ```
 
 Check the files:
@@ -3862,14 +3862,14 @@ chmod +x orders-api.py measure.sh
 #### Step A3: Start the API as a service
 
 ```bash
-sudo systemd-run --unit=orders-api -p User=trainee /home/trainee/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/orders-api.py
+sudo systemd-run --unit=orders-api -p User=jegan ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/orders-api.py
 ```
 
 | Part | Meaning |
 |------|---------|
 | `systemd-run` | Start a command as a temporary (transient) systemd service. |
 | `--unit=orders-api` | Name the service `orders-api.service`. |
-| `-p User=trainee` | Run the program as the user `trainee`, not as root. |
+| `-p User=jegan` | Run the program as the user `jegan`, not as root. |
 
 The API (Application Programming Interface) now runs like a real background service (a **daemon**), with its own cgroup.
 
