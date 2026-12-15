@@ -182,9 +182,9 @@ sudo ls /sys/kernel/tracing | head -5
 ```text
 available_events
 available_filter_functions
+available_filter_functions_addrs
 available_tracers
 buffer_percent
-buffer_size_kb
 ```
 
 If the folder is empty, mount it: `sudo mount -t tracefs tracefs /sys/kernel/tracing`.
@@ -585,6 +585,8 @@ cat buffer_size_kb
 
 **Sample output:** `1410`. Each CPU (Central Processing Unit) has a ring buffer of 1,410 KB. When it fills, old events are overwritten.
 
+If nobody used tracing since the VM (Virtual Machine) started, you see `7 (expanded: 1408)`. The kernel keeps the buffer small until the first trace. It grows to the full size when you start tracing.
+
 #### Summary
 
 | File | Purpose |
@@ -672,6 +674,8 @@ cat trace
             date-12014   [000] ..... 15201.332870: sched_process_exec: filename=/usr/bin/date pid=12014 old_pid=12014
            uname-12015   [003] ..... 15201.334011: sched_process_exec: filename=/usr/bin/uname pid=12015 old_pid=12015
 ```
+
+The order of the lines can be different on your VM (Virtual Machine). You may also see `<...>` in place of a name, for example `<...>-12013`. This means the trace did not save the process name yet. The `filename=` field still shows the program.
 
 ---
 
@@ -903,7 +907,7 @@ CPU0 data recorded at offset=0x6a1000
 #### Step 2: Print the trace
 
 ```bash
-trace-cmd report -i /root/lab104.dat 2>/dev/null | grep -E 'tracing_mark|exec|sleep' | head -8
+trace-cmd report -i /root/lab104.dat 2>/dev/null | grep -E 'tracing_mark|exec|sleep' | head -12
 ```
 
 | Part | Meaning |
@@ -915,12 +919,15 @@ trace-cmd report -i /root/lab104.dat 2>/dev/null | grep -E 'tracing_mark|exec|sl
 **Sample output:**
 
 ```text
-            bash-12401 [002] 15610.200114: tracing_mark_write:   app: step 1
+            bash-12401 [002] 15610.199820: sched_process_exec:   filename=/usr/bin/bash pid=12401 old_pid=12401
+            bash-12401 [002] 15610.200114: print:                tracing_mark_write: app: step 1
            sleep-12402 [000] 15610.201201: sched_process_exec:   filename=/usr/bin/sleep pid=12402 old_pid=12402
            sleep-12402 [000] 15610.201388: sched_switch:         sleep:12402 [120] S ==> swapper/0:0 [120]
           <idle>-0     [000] 15610.401502: sched_wakeup:         sleep:12402 [120] CPU:000
+          <idle>-0     [000] 15610.401524: sched_switch:         swapper/0:0 [120] R ==> sleep:12402 [120]
+           sleep-12402 [000] 15610.401671: sched_switch:         sleep:12402 [120] Z ==> swapper/0:0 [120]
               ls-12403 [001] 15610.402480: sched_process_exec:   filename=/usr/bin/ls pid=12403 old_pid=12403
-            bash-12401 [002] 15610.403710: tracing_mark_write:   app: step 2
+            bash-12401 [002] 15610.403710: print:                tracing_mark_write: app: step 2
 ```
 
 ---
@@ -929,12 +936,15 @@ trace-cmd report -i /root/lab104.dat 2>/dev/null | grep -E 'tracing_mark|exec|sl
 
 | Time | Event | Meaning |
 |------|-------|---------|
-| 15610.200114 | `tracing_mark_write: app: step 1` | Your first marker. |
+| 15610.199820 | `sched_process_exec ... bash` | `trace-cmd` starts your `bash -c` command. |
+| 15610.200114 | `print: tracing_mark_write: app: step 1` | Your first marker. Markers are `print` events. |
 | 15610.201201 | `sched_process_exec ... sleep` | `sleep` starts. |
 | 15610.201388 | `sched_switch: sleep:12402 [120] S ==> swapper/0:0` | `sleep` leaves the CPU (Central Processing Unit) in state `S` (sleeping). The CPU (Central Processing Unit) becomes idle (`swapper` is the idle task). |
 | 15610.401502 | `sched_wakeup: sleep:12402` | `sleep` is woken up: 15610.401502 - 15610.201388 = **200.1 ms (milliseconds) later**, as asked. |
+| 15610.401524 | `sched_switch: swapper/0:0 [120] R ==> sleep:12402` | `sleep` gets the CPU (Central Processing Unit) back. |
+| 15610.401671 | `sched_switch: sleep:12402 [120] Z ==> swapper/0:0` | `sleep` ends. `Z` means the process has exited. |
 | 15610.402480 | `sched_process_exec ... ls` | `ls` starts. |
-| 15610.403710 | `tracing_mark_write: app: step 2` | Your second marker. |
+| 15610.403710 | `print: tracing_mark_write: app: step 2` | Your second marker. |
 
 The markers are on the **same timeline** as the kernel events. This is how you correlate an application's own view (for example "request 42 started") with what the kernel did at that moment.
 
@@ -978,17 +988,20 @@ cd /sys/kernel/tracing
 #### Step 1: Calculate how long `sleep` slept
 
 ```bash
-trace-cmd report -i /root/lab104.dat 2>/dev/null | awk '/sched_switch/ && $1 ~ /^sleep/ {t1=$3} /sched_wakeup/ && /sleep:/ {sub(":","",$3); printf "sleep slept for %.1f ms\n", ($3-t1)*1000}'
+trace-cmd report -i /root/lab104.dat 2>/dev/null | awk '
+  { for (i = 1; i <= NF; i++) if ($i ~ /^[0-9]+\.[0-9]+:$/) { t = $i + 0; break } }
+  /sched_switch:/ && $1 ~ /^sleep-/ && / S ==> / { t1 = t }
+  /sched_wakeup:/ && /sleep:/ { printf "sleep slept for %.1f ms\n", (t - t1) * 1000 }'
 ```
 
 **What the `awk` program does:**
 
 | Part | Meaning |
 |------|---------|
-| `/sched_switch/ && $1 ~ /^sleep/ {t1=$3}` | On a `sched_switch` line where the task (field 1) is `sleep`, save the time stamp (field 3) in `t1`. This is the moment `sleep` left the CPU (Central Processing Unit). |
-| `/sched_wakeup/ && /sleep:/` | On the `sched_wakeup` line for `sleep`: |
-| `sub(":","",$3)` | Remove the `:` at the end of the time stamp. |
-| `printf ... ($3-t1)*1000` | Subtract the two times and print the result in milliseconds. |
+| `for (i = 1; ...) if ($i ~ /^[0-9]+\.[0-9]+:$/)` | On every line, find the time stamp: the field that looks like `15610.201388:`. Save it in `t`. I search for it because some thread names contain spaces, for example `KMS thread`. Then the time stamp is not always field 3. |
+| `/sched_switch:/ && $1 ~ /^sleep-/ && / S ==> /` | On the `sched_switch` line where `sleep` leaves the CPU (Central Processing Unit) in state `S` (sleeping), save the time in `t1`. |
+| `/sched_wakeup:/ && /sleep:/` | On the `sched_wakeup` line for `sleep`: |
+| `printf ... (t - t1) * 1000` | Subtract the two times and print the result in milliseconds. |
 
 **Sample output:**
 
@@ -1262,9 +1275,10 @@ This records the two events for 3 seconds, for all tasks.
 
 ```bash
 trace-cmd report -i /root/lab112.dat 2>/dev/null | awk '
-  /sched_wakeup:/ { n = split($5, a, ":"); w[a[n]] = $3 + 0 }
-  /sched_switch:/ { n = split($(NF-1), b, ":"); p = b[n]
-                    if (p in w) { d = ($3 - w[p]) * 1e6; s += d; c++; if (d > m) m = d; delete w[p] } }
+  { for (i = 1; i <= NF; i++) if ($i ~ /^[0-9]+\.[0-9]+:$/) { t = $i + 0; break } }
+  /sched_wakeup:/ { n = split($0, f, ":"); p = f[n-1]; sub(/ .*/, "", p); w[p] = t }
+  /sched_switch:/ { n = split($0, f, ":"); p = f[n];   sub(/ .*/, "", p)
+                    if (p in w) { d = (t - w[p]) * 1e6; s += d; c++; if (d > m) m = d; delete w[p] } }
   END { if (c) printf "wakeups=%d avg=%.0f us max=%.0f us\n", c, s/c, m }'
 ```
 
@@ -1272,8 +1286,9 @@ trace-cmd report -i /root/lab112.dat 2>/dev/null | awk '
 
 | Part | Meaning |
 |------|---------|
-| `/sched_wakeup:/ { ... w[pid] = time }` | For each wake-up, save the time, using the PID (Process ID) of the woken task (field 5, after the `:`). |
-| `/sched_switch:/ { ... p = next PID }` | For each switch, find the PID (Process ID) of the task that **gets** the CPU (the field before the last). |
+| `for (i = 1; ...) if ($i ~ /^[0-9]+\.[0-9]+:$/)` | Find the time stamp on the line and save it in `t`. I search for it because some thread names contain spaces, for example `KMS thread`. Then the time stamp is not always field 3. |
+| `/sched_wakeup:/ { ... w[p] = t }` | For each wake-up, save the time, using the PID (Process ID) of the woken task. The line ends with `name:PID [prio] CPU:003`, so the PID (Process ID) is the text after the second-to-last `:`. |
+| `/sched_switch:/ { ... p = f[n] ... }` | For each switch, find the PID (Process ID) of the task that **gets** the CPU (Central Processing Unit). The line ends with `name:PID [prio]`, so the PID (Process ID) is the text after the last `:`. |
 | `if (p in w) { d = ... }` | If that task was woken earlier, the difference is its scheduler latency, in microseconds. Add it to the sum (`s`), count it (`c`), and keep the maximum (`m`). |
 | `END { printf ... }` | Print the number of wake-ups, the average and the maximum. |
 
@@ -1315,8 +1330,10 @@ In the **root shell**, run Steps 2 and 3 again.
 **Sample output (lab VM (Virtual Machine): 12 workers on 4 CPUs (Central Processing Units)):**
 
 ```text
-wakeups=3954 avg=1840 us max=11220 us
+wakeups=3954 avg=260 us max=6900 us
 ```
+
+Your numbers will be different. Compare your two runs: the average grows about 10 times, and the maximum grows from under 1 ms (millisecond) to several ms (milliseconds).
 
 ---
 
@@ -1324,10 +1341,10 @@ wakeups=3954 avg=1840 us max=11220 us
 
 | | Idle | 3 times oversubscribed |
 |-|------|------------------------|
-| Average latency | 21 us (microseconds) | 1,840 us (1.8 ms (milliseconds)) |
-| Maximum latency | 310 us (microseconds) | 11,220 us (11 ms (milliseconds)) |
+| Average latency | 21 us (microseconds) | 260 us (microseconds) (0.26 ms (milliseconds)) |
+| Maximum latency | 310 us (microseconds) | 6,900 us (microseconds) (6.9 ms (milliseconds)) |
 
-**Effect on a request:** a request that wakes up 20 times (for network reads, lock waits) gets 20 x 1.8 ms (milliseconds) = 36 ms (milliseconds) extra delay.
+**Effect on a request:** a request that wakes up 20 times (for network reads, lock waits) gets about 20 x 0.26 ms (milliseconds) = 5.2 ms (milliseconds) extra delay. One unlucky wake-up alone can add 6.9 ms (milliseconds).
 
 This is the same run queue wait you saw in `/proc/PID/schedstat` on Day 1, now measured for each event. On Day 4, `perf sched latency` prints the same numbers for each task.
 
@@ -1390,7 +1407,7 @@ iperf3 -c 10.10.0.2 -t 30 -P 4 > /dev/null &
 
 ```bash
 mpstat -I SUM -P ALL 2 1 | tail -6
-mpstat -I SCPU -P ALL 2 1 | grep -E 'CPU|Average' | head -6
+mpstat -I SCPU -P ALL 2 1 | grep Average | head -6
 ```
 
 | Part | Meaning |
@@ -1522,13 +1539,15 @@ cd /sys/kernel/tracing
 #### Step 1: Count system calls with strace (user terminal)
 
 ```bash
-dd if=/dev/zero of=/dev/null bs=512 count=2000000 &
+sudo -v
+dd if=/dev/zero of=/dev/null bs=512 count=200000000 &
 sudo timeout -s INT 3 strace -c -p $!
 ```
 
 | Part | Meaning |
 |------|---------|
-| `dd ... bs=512 count=2000000` | Copy 512 bytes at a time, 2 million times. Each copy is one `read` and one `write` system call. |
+| `sudo -v` | Ask for your password now. Then the `sudo` in the last line does not stop to ask for it, and `strace` attaches to `dd` at once. |
+| `dd ... bs=512 count=200000000` | Copy 512 bytes at a time, 200 million times. Each copy is one `read` and one `write` system call. Without `strace`, `dd` finishes 2 million copies in less than 1 second. With 200 million, it runs long enough for `strace` to attach. |
 | `strace -c` | Count system calls and their time, and print a table at the end. |
 | `-p $!` | Attach to the `dd` process that just started. |
 | `sudo` | Needed on Ubuntu to attach to a process that `strace` did not start. |
@@ -1563,10 +1582,10 @@ In 3 seconds, `dd` made about 302,000 system calls: about **100,000 per second**
 #### Step 2: Start dd again (user terminal)
 
 ```bash
-pkill dd; dd if=/dev/zero of=/dev/null bs=512 count=20000000 &
+pkill dd; dd if=/dev/zero of=/dev/null bs=512 count=200000000 &
 ```
 
-This time `count` is larger, so `dd` runs long enough for Step 3.
+`pkill dd` stops the `dd` from Step 1. The new `dd` runs without `strace`, long enough for Step 3.
 
 ---
 
@@ -1740,27 +1759,29 @@ sudo -s
 
 ```bash
 cd /root
-trace-cmd record -p function -l 'vfs_read' -l 'vfs_write' -l 'vfs_open' -o /root/lab121.dat cat /etc/hostname > /dev/null
-trace-cmd report -i /root/lab121.dat 2>/dev/null | grep -w cat | head -5
+trace-cmd record -p function -l 'vfs_read' -l 'vfs_write' -l 'vfs_open' -o /root/lab121.dat dd if=/etc/hostname of=/dev/null status=none
+trace-cmd report -i /root/lab121.dat 2>/dev/null | grep -w dd | tail -5
 ```
 
 | Part | Meaning |
 |------|---------|
 | `-p function` | Use the `function` tracer. |
 | `-l 'vfs_read'` | Trace only this function. You can give `-l` more than once, and use wildcards: `-l 'ext4_*'`. |
-| `cat /etc/hostname` | The command to trace. |
-| `grep -w cat` | Keep only the lines of the `cat` process. |
+| `dd if=/etc/hostname of=/dev/null status=none` | The command to trace. `dd` reads the file with `read()` and writes it with `write()`. I do not use `cat` here: the `cat` in Ubuntu 26.04 can copy with `splice()`, and then `vfs_read` and `vfs_write` do not appear. |
+| `grep -w dd` | Keep only the lines of the `dd` process. |
+| `tail -5` | Show the last 5 lines. The first lines are from loading the program libraries. The last lines are the file copy. |
 
 **Sample output:**
 
 ```text
-             cat-13011 [002] 16002.110201: function:             vfs_open <-- path_openat
-             cat-13011 [002] 16002.110388: function:             vfs_read <-- ksys_read
-             cat-13011 [002] 16002.110421: function:             vfs_write <-- ksys_write
-             cat-13011 [002] 16002.110433: function:             vfs_read <-- ksys_read
+              dd-13011 [002] 16002.110201: function:             vfs_open <-- path_openat
+              dd-13011 [002] 16002.110274: function:             vfs_open <-- path_openat
+              dd-13011 [002] 16002.110388: function:             vfs_read <-- ksys_read
+              dd-13011 [002] 16002.110421: function:             vfs_write <-- ksys_write
+              dd-13011 [002] 16002.110433: function:             vfs_read <-- ksys_read
 ```
 
-Each line shows the function, and after `<--` the function that called it. `cat` opened the file, read it, wrote the content to its output, and read again to find the end of the file.
+Each line shows the function, and after `<--` the function that called it. `dd` opened the input file (`/etc/hostname`) and the output file (`/dev/null`), read the input, wrote the content to the output, and read again to find the end of the file.
 
 **Always use a filter.** Tracing every kernel function creates millions of events per second.
 
@@ -1939,10 +1960,11 @@ cat > /root/offcpu.awk <<'EOF'
 # offcpu.awk: off-CPU time by state for one PID, from 'trace-cmd report' output
 # usage: trace-cmd report -i FILE | awk -v P=<pid> -f /root/offcpu.awk
 /sched_switch:/ {
-  ts = $3 + 0
-  n = split($5, a, ":"); prev = a[n]
-  n = split($9, b, ":"); nxt = b[n]
-  if (prev == P) { off = ts; st = $7 }
+  for (i = 1; i <= NF; i++) if ($i ~ /^[0-9]+\.[0-9]+:$/) { ts = $i + 0; break }
+  split($0, h, " ==> ")
+  n = split(h[1], a, ":"); split(a[n], x, " "); prev = x[1]; state = x[3]
+  n = split(h[2], b, ":"); split(b[n], y, " "); nxt = y[1]
+  if (prev == P) { off = ts; st = state }
   if (nxt == P && off) { t[st] += ts - off; c[st]++; off = 0 }
 }
 END { for (s in t) printf "state %-3s count %6d  total %9.1f ms  avg %8.2f ms\n", s, c[s], t[s]*1000, t[s]*1000/c[s] }
@@ -1954,8 +1976,10 @@ EOF
 | Line | Meaning |
 |------|---------|
 | `/sched_switch:/ { ... }` | Look only at `sched_switch` lines. |
-| `prev = ...`, `nxt = ...` | Get the PID (Process ID) of the task that leaves the CPU (Central Processing Unit), and the PID (Process ID) of the task that gets it. |
-| `if (prev == P) { off = ts; st = $7 }` | The process leaves the CPU (Central Processing Unit): save the time and its state (`R` (running or ready to run), `S` (sleeping) or `D` (uninterruptible sleep, usually waiting for the disk)). |
+| `for (i = 1; ...) if ($i ~ /^[0-9]+\.[0-9]+:$/)` | Find the time stamp on the line and save it in `ts`. I search for it because some thread names contain spaces, for example `KMS thread`. Then the time stamp is not always field 3. |
+| `split($0, h, " ==> ")` | Cut the line in two at `==>`. `h[1]` ends with the task that leaves the CPU (Central Processing Unit): `name:PID [prio] state`. `h[2]` is the task that gets it: `name:PID [prio]`. |
+| `prev = ...`, `state = ...`, `nxt = ...` | Take the text after the last `:` in each part. Its first word is the PID (Process ID). In `h[1]`, the third word is the state. |
+| `if (prev == P) { off = ts; st = state }` | The process leaves the CPU (Central Processing Unit): save the time and its state (`R` (running or ready to run), `S` (sleeping) or `D` (uninterruptible sleep, usually waiting for the disk)). |
 | `if (nxt == P && off) { ... }` | The process gets the CPU (Central Processing Unit) back: add the time it was away to the total for that state. |
 | `END { ... }` | Print the count, total and average for each state. |
 
@@ -1989,10 +2013,10 @@ stress-ng --cpu $(( $(nproc) * 2 )) --timeout 60s &
 ```bash
 cd /root
 trace-cmd record -e sched_switch -o /root/lab123.dat bash -c \
-  'for i in 1 2 3 4 5; do dd if=/dev/zero of=/root/t.dat bs=1M count=64 oflag=direct status=none; sleep 0.2; done'
+  'for i in 1 2 3 4 5; do dd if=/dev/urandom of=/root/t.dat bs=1M count=64 oflag=direct status=none; sleep 0.2; done'
 ```
 
-The command runs `dd` 5 times. Each `dd` writes 64 MB with direct I/O (it waits for the disk: state `D` (uninterruptible sleep, usually waiting for the disk)). Between them, `sleep 0.2` sleeps (state `S` (sleeping)). `stress-ng` keeps the CPUs (Central Processing Units) busy (state `R` (running or ready to run) for others).
+The command runs `dd` 5 times. Each `dd` reads 64 MB of random numbers from `/dev/urandom`, so it needs CPU (Central Processing Unit) time. It writes them with direct I/O (it waits for the disk: state `D` (uninterruptible sleep, usually waiting for the disk)). `dd` creates `/root/t.dat`, and Step 4 deletes it. Between them, `sleep 0.2` sleeps (state `S` (sleeping)). `stress-ng` keeps the CPUs (Central Processing Units) busy (state `R` (running or ready to run) for others).
 
 ---
 
@@ -2014,14 +2038,15 @@ rm -f /root/t.dat
 **Sample output:**
 
 ```text
-state D   count    511  total     148.2 ms  avg     0.29 ms
-state R   count     38  total      61.0 ms  avg     1.61 ms
+state D   count     64  total     187.2 ms  avg     2.93 ms
+state R   count     80  total      19.2 ms  avg     0.24 ms
 ```
 
 **How to read the output:**
 
-- `dd` waited 148 ms (milliseconds) for its direct writes to finish (`D` (uninterruptible sleep, usually waiting for the disk)).
-- `dd` waited 61 ms (milliseconds) for a CPU (Central Processing Unit) while `stress-ng` used them (`R` (running or ready to run)).
+- `dd` was away 187 ms (milliseconds) after it left in state `D` (uninterruptible sleep, usually waiting for the disk): the direct writes. The helper adds the whole time away to the state the task had when it left the CPU (Central Processing Unit). So this time also has the wait for a free CPU (Central Processing Unit) after the disk finished.
+- `dd` was preempted 80 times while it made random numbers, and waited 19 ms (milliseconds) in total for a CPU (Central Processing Unit) while `stress-ng` used them (`R` (running or ready to run)).
+- Run Step 3 and Step 4 again after `pkill stress-ng`. The `R` line is gone or very small, and the `D` total is lower.
 - `S` (sleeping) does not appear for `dd`, because `sleep` runs in its own separate processes.
 
 **Three states, three different fixes:**
@@ -2100,9 +2125,11 @@ The completion runs in **interrupt context**, often while the CPU (Central Proce
 
 ```bash
 trace-cmd report -i /root/lab124.dat 2>/dev/null | awk '
-  /block_rq_issue:/    { s[$9] = $3 + 0 }
-  /block_rq_complete:/ { if ($8 in s) { d = ($3 - s[$8]) * 1000; n++; sum += d; if (d > m) m = d
-                         b = (d < 1) ? "<1ms" : (d < 5) ? "1-5ms" : (d < 20) ? "5-20ms" : ">=20ms"; h[b]++; delete s[$8] } }
+  { for (i = 1; i <= NF; i++) if ($i ~ /^[0-9]+\.[0-9]+:$/) { t = $i + 0; break }
+    for (i = 1; i < NF; i++) if ($i == "()") { sec = $(i + 1); break } }
+  /block_rq_issue:/    { s[sec] = t }
+  /block_rq_complete:/ { if (sec in s) { d = (t - s[sec]) * 1000; n++; sum += d; if (d > m) m = d
+                         b = (d < 1) ? "<1ms" : (d < 5) ? "1-5ms" : (d < 20) ? "5-20ms" : ">=20ms"; h[b]++; delete s[sec] } }
   END { printf "requests=%d avg=%.2f ms max=%.2f ms\n", n, sum/n, m; for (k in h) printf "  %-7s %d\n", k, h[k] }'
 rm -f /root/blk.dat
 ```
@@ -2111,8 +2138,10 @@ rm -f /root/blk.dat
 
 | Part | Meaning |
 |------|---------|
-| `/block_rq_issue:/ { s[$9] = time }` | Save the issue time, using the start sector (field 9) as the key. |
-| `/block_rq_complete:/ { ... }` | Find the issue time for the same sector (field 8), calculate the latency in ms, and add it to the totals. |
+| `for (i = 1; ...) if ($i ~ /^[0-9]+\.[0-9]+:$/)` | Find the time stamp on the line and save it in `t`. I search for it because the completion often runs while another task is on the CPU (Central Processing Unit), and some task names contain spaces. Then the time stamp is not always field 3. |
+| `if ($i == "()") { sec = $(i + 1) }` | The start sector is the field after `()`. Save it in `sec`. |
+| `/block_rq_issue:/ { s[sec] = t }` | Save the issue time, using the start sector as the key. |
+| `/block_rq_complete:/ { ... }` | Find the issue time for the same sector, calculate the latency in ms (milliseconds), and add it to the totals. |
 | `b = (d < 1) ? "<1ms" : ...` | Put each latency into a group: under 1 ms (milliseconds), 1 to 5 ms (milliseconds), 5 to 20 ms (milliseconds), 20 ms (milliseconds) or more. |
 | `END { ... }` | Print the count, average, maximum and the groups. |
 
@@ -2125,7 +2154,7 @@ requests=256 avg=1.38 ms max=7.92 ms
   5-20ms  6
 ```
 
-**How to read the output:** 256 requests, average 1.38 ms (milliseconds), worst 7.92 ms (milliseconds). Most took 1 to 5 ms (milliseconds). 6 requests took 5 to 20 ms (milliseconds): these are the slow ones.
+**How to read the output:** 256 requests, average 1.38 ms (milliseconds), worst 7.92 ms (milliseconds). You may see a few more than 256 requests, for example 262. The extra requests are ext4 journal writes during the test. Most took 1 to 5 ms (milliseconds). 6 requests took 5 to 20 ms (milliseconds): these are the slow ones.
 
 **Note:** issue to complete is **device service time**. It does not include time waiting in the I/O (Input/Output) scheduler queue before issue. The event `block_rq_insert` marks when a request enters that queue.
 
@@ -2324,10 +2353,11 @@ The program writes to `trace_marker`, which needs root. So you run it with `sudo
 
 ```bash
 cd ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day3
+mkdir -p ~/linux-for-site-reliability-engineers-dec2026-malaysia/evidence
 sudo ./latsvc 1000 | tee ~/linux-for-site-reliability-engineers-dec2026-malaysia/evidence/day3-latsvc.txt | tail -6
 ```
 
-This runs 1,000 requests (about 55 seconds) and saves the output.
+This runs 1,000 requests (about 55 seconds) and saves the output. `mkdir -p` creates the `evidence` folder if it does not exist.
 
 **Sample output:**
 
@@ -2351,7 +2381,7 @@ Start `sudo ./latsvc 1000` again in Terminal 1. In **Terminal 2**:
 
 ```bash
 vmstat 1 10
-iostat -dx $DISK 1 10 | awk '/^(sd|vd)/ {print $1, "w/s="$8, "wkB/s="$9, "w_await="$12, "util="$NF}'
+iostat -dx $DISK 1 10 | awk '/^(sd|vd|nvme)/ {print $1, "w/s="$8, "wkB/s="$9, "w_await="$12, "util="$NF}'
 ```
 
 The `awk` program prints only the disk lines, with the write columns and `%util` (the last field, `$NF`).
@@ -2402,12 +2432,12 @@ This keeps the `req N end <time> ms` markers where the time (the field before th
 **Sample output:**
 
 ```text
-          latsvc-14210 [001] 21033.529402: tracing_mark_write:   req 50 end 117.3 ms
-          latsvc-14210 [002] 21036.231110: tracing_mark_write:   req 100 end 96.1 ms
-          latsvc-14210 [000] 21038.932881: tracing_mark_write:   req 150 end 102.8 ms
-          latsvc-14210 [003] 21041.630013: tracing_mark_write:   req 200 end 99.0 ms
-          latsvc-14210 [001] 21044.331457: tracing_mark_write:   req 250 end 104.5 ms
-          latsvc-14210 [002] 21047.033190: tracing_mark_write:   req 300 end 98.7 ms
+          latsvc-14210 [001] 21033.529402: print:                tracing_mark_write: req 50 end 117.3 ms
+          latsvc-14210 [002] 21036.231110: print:                tracing_mark_write: req 100 end 96.1 ms
+          latsvc-14210 [000] 21038.932881: print:                tracing_mark_write: req 150 end 102.8 ms
+          latsvc-14210 [003] 21041.630013: print:                tracing_mark_write: req 200 end 99.0 ms
+          latsvc-14210 [001] 21044.331457: print:                tracing_mark_write: req 250 end 104.5 ms
+          latsvc-14210 [002] 21047.033190: print:                tracing_mark_write: req 300 end 98.7 ms
 ```
 
 #### Step 4: Look inside one slow request
@@ -2415,19 +2445,19 @@ This keeps the `req N end <time> ms` markers where the time (the field before th
 ```bash
 trace-cmd report -i /root/lat.dat 2>/dev/null | sed -n '/req 50 start/,/req 50 end/p' | \
   grep -E 'tracing_mark|fsync|latsvc.*sched_switch|sched_wakeup.*latsvc|block_rq' | \
-  awk 'NR<=6 || /fsync|sched_wakeup|tracing_mark|D ==>/' | head -20
+  awk '/tracing_mark|fsync/ || (/block_rq_issue/ && b++ < 2) || (/D ==>|sched_wakeup/ && k++ < 4)'
 ```
 
 | Part | Meaning |
 |------|---------|
 | `sed -n '/req 50 start/,/req 50 end/p'` | Print only the lines from the start marker to the end marker of request 50. |
 | `grep -E '...'` | Keep markers, `fsync` events, switches and wake-ups of `latsvc`, and disk events. |
-| `awk 'NR<=6 \|\| /.../'` | Keep the first 6 lines, then only the most important lines. |
+| `awk '...'` | Keep the markers and the `fsync` lines. Of the many disk events, keep the first 2 `block_rq_issue` lines. Of the many switches and wake-ups, keep the first 4. |
 
 **Sample output:**
 
 ```text
-          latsvc-14210 [001] 21033.412060: tracing_mark_write:   req 50 start
+          latsvc-14210 [001] 21033.412060: print:                tracing_mark_write: req 50 start
           latsvc-14210 [001] 21033.414301: sys_enter_fsync:      fd: 0x00000004
           latsvc-14210 [001] 21033.414822: block_rq_issue:       8,0 WS 524288 () 41213952 + 1024 none,0,0 [latsvc]
           latsvc-14210 [001] 21033.414840: block_rq_issue:       8,0 WS 524288 () 41214976 + 1024 none,0,0 [latsvc]
@@ -2436,7 +2466,7 @@ trace-cmd report -i /root/lat.dat 2>/dev/null | sed -n '/req 50 start/,/req 50 e
           latsvc-14210 [001] 21033.513377: sched_switch:         latsvc:14210 [120] D ==> swapper/1:0 [120]
           <idle>-0     [002] 21033.528911: sched_wakeup:         latsvc:14210 [120] CPU:002
           latsvc-14210 [002] 21033.529377: sys_exit_fsync:       0x0
-          latsvc-14210 [002] 21033.529402: tracing_mark_write:   req 50 end 117.3 ms
+          latsvc-14210 [002] 21033.529402: print:                tracing_mark_write: req 50 end 117.3 ms
 ```
 
 **How to read the output:**
