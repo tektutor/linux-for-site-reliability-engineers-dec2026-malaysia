@@ -2458,6 +2458,11 @@ baseline saved in /home/jegan/linux-for-site-reliability-engineers-dec2026-malay
 
 Now wait. I will start the problem on your VM (Virtual Machine).
 
+| Version | What happens |
+|---------|--------------|
+| Trainer version (my laptop, 24 CPUs, 64 GB) | I start the problem on my laptop with the same scripts. They size themselves from the number of CPUs (Central Processing Units) and the RAM (Random Access Memory). I wait about 3 to 5 minutes before I show the next step. |
+| Trainee version (lab VM (Virtual Machine)) | I start the problem on your VM (Virtual Machine). Wait about 3 to 5 minutes, until I tell you to go on. Do not stop any process that you did not start. |
+
 ---
 
 #### Part B: Investigation (students)

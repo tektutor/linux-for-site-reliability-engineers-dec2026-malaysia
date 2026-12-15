@@ -751,6 +751,21 @@ cd /sys/kernel/tracing
 stress-ng --cpu $(( $(nproc) * 3 / 2 )) --timeout 120s &
 ```
 
+**What the numbers mean:**
+
+| Number | 4-CPU lab VM (Virtual Machine) | 24-CPU laptop | Meaning |
+|--------|------|------|---------|
+| `$(( $(nproc) * 3 / 2 ))` | 4 x 3 / 2 = 6 | 24 x 3 / 2 = 36 | 1.5 workers for each CPU (Central Processing Unit). The shell uses whole numbers only. |
+| Share of a CPU (Central Processing Unit) for each worker | 4 / 6 = about 67% | 24 / 36 = about 67% | There are more workers than CPUs (Central Processing Units), so each worker runs only part of the time. |
+
+**What you will see:**
+
+- `vmstat 1`: column `r` (runnable tasks) is about 6 on the lab VM (Virtual Machine), 36 on my laptop.
+- The trace shows many `sched_switch` events with `prev_state=R`. `R` means the worker was still running or ready to run when the scheduler took the CPU (Central Processing Unit) away. This is preemption: other workers needed the CPU (Central Processing Unit).
+- `top`: each `stress-ng-cpu` worker shows about 67% CPU (Central Processing Unit), not 100%.
+
+**With a fixed number instead:** with `--cpu 6` on my 24-CPU laptop, there are 6 workers and 18 idle CPUs (Central Processing Units). Each worker keeps its own CPU (Central Processing Unit), so the scheduler does not need to switch them. The trace shows almost no `sched_switch` events for `stress-ng-cpu`, and the filter seems to show nothing.
+
 1.5 workers for each CPU (Central Processing Unit) (6 on the 4-CPU lab VM (Virtual Machine)), so the workers are switched often.
 
 ---
@@ -1119,6 +1134,8 @@ cd /sys/kernel/tracing
 stress-ng --cpu $(( $(nproc) * 3 / 2 )) --timeout 300s &
 ```
 
+  This is the same load as in Lab 10.3, Step 1: 6 workers on the 4-CPU lab VM (Virtual Machine), 36 on my 24-CPU laptop. "What the numbers mean" in Lab 10.3 explains the numbers.
+
 - Time needed: 10 minutes.
 
 **Terms used in this lab**
@@ -1275,6 +1292,23 @@ In the **user terminal**:
 ```bash
 stress-ng --cpu $(( $(nproc) * 3 )) --timeout 60s &
 ```
+
+**What the numbers mean:**
+
+| Number | 4-CPU lab VM (Virtual Machine) | 24-CPU laptop | Meaning |
+|--------|------|------|---------|
+| `$(( $(nproc) * 3 ))` | 4 x 3 = 12 | 24 x 3 = 72 | 3 workers for each CPU (Central Processing Unit). |
+| Share of a CPU (Central Processing Unit) for each worker | 4 / 12 = about 33% | 24 / 72 = about 33% | Each worker runs about one third of the time and waits the rest. |
+| Tasks in front of a task that wakes up | about 2 | about 2 | A task that wakes up must wait until the tasks in front of it on that CPU (Central Processing Unit) have had their turn. |
+
+**What you will see:**
+
+- Scheduler latency (the time from wake-up until the task runs on a CPU (Central Processing Unit)) grows from a few microseconds on an idle system to several milliseconds.
+- `vmstat 1`: column `r` (runnable tasks) is about 12 on the lab VM (Virtual Machine), 72 on my laptop.
+- The load average climbs toward 12 (lab VM (Virtual Machine)) or 72 (laptop) if the load runs long enough.
+- The `sleep` process in the trace still wakes up on time, but it gets the CPU (Central Processing Unit) later. That gap is the scheduler latency.
+
+**With a fixed number instead:** with `--cpu 12` on my 24-CPU laptop, there are 12 workers and 12 idle CPUs (Central Processing Units). A task that wakes up finds a free CPU (Central Processing Unit) at once. The scheduler latency stays at a few microseconds, the same as on an idle system, so the lab shows no difference.
 
 In the **root shell**, run Steps 2 and 3 again.
 
@@ -1932,6 +1966,21 @@ EOF
 ```bash
 stress-ng --cpu $(( $(nproc) * 2 )) --timeout 60s &
 ```
+
+**What the numbers mean:**
+
+| Number | 4-CPU lab VM (Virtual Machine) | 24-CPU laptop | Meaning |
+|--------|------|------|---------|
+| `$(( $(nproc) * 2 ))` | 4 x 2 = 8 | 24 x 2 = 48 | 2 workers for each CPU (Central Processing Unit). |
+| Share of a CPU (Central Processing Unit) for each worker | 4 / 8 = 50% | 24 / 48 = 50% | Half of the workers always wait in the run queue. |
+
+**What you will see:**
+
+- `dd` in Step 3 waits in two ways: in state `D` (uninterruptible sleep, usually waiting for the disk) while its write goes to the disk, and in state `R` (running or ready to run) while it waits for a CPU (Central Processing Unit) after the write.
+- `offcpu.awk` shows time for both `D` and `R`. The `R` time comes from this load.
+- `vmstat 1`: column `r` (runnable tasks) is about 8 on the lab VM (Virtual Machine), 48 on my laptop.
+
+**With a fixed number instead:** with `--cpu 8` on my 24-CPU laptop, there are 8 workers and 16 idle CPUs (Central Processing Units). `dd` finds a free CPU (Central Processing Unit) after each write, so the `R` time is close to 0. You see only the `D` time, and you cannot show that a process can wait for the disk and for a CPU (Central Processing Unit) in the same request.
 
 ---
 

@@ -4061,6 +4061,11 @@ sudo systemctl restart orders-api
 
 Now wait. I will start the problem on your VM (Virtual Machine). Do not read ahead to find the cause.
 
+| Version | What happens |
+|---------|--------------|
+| Trainer version (my laptop, 24 CPUs, 64 GB) | I start the problem on my laptop with the same scripts. They size themselves from the number of CPUs (Central Processing Units) and the RAM (Random Access Memory). I wait about 2 minutes before I show the next step. |
+| Trainee version (lab VM (Virtual Machine)) | I start the problem on your VM (Virtual Machine). Wait about 2 minutes, until I tell you to go on. Do not stop any process that you did not start. |
+
 ---
 
 ### Part B: Investigation steps

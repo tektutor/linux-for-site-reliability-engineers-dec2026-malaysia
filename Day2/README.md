@@ -3671,6 +3671,24 @@ sudo systemd-run --unit=team-b -p CPUWeight=400 stress-ng --cpu $(nproc) --timeo
 sleep 15
 ```
 
+**What the numbers mean:**
+
+| Number | 4-CPU lab VM (Virtual Machine) | 24-CPU laptop | Meaning |
+|--------|------|------|---------|
+| `$(nproc)` workers in each team | 4 | 24 | Each team starts one worker for each CPU (Central Processing Unit). |
+| Workers in total | 8 | 48 | Two times the number of CPUs (Central Processing Units). The two teams must share the CPUs (Central Processing Units), so the weights decide who gets more. |
+| `team-b` share: 400 / (100 + 400) | 80% = 3.2 CPUs (Central Processing Units) | 80% = 19.2 CPUs (Central Processing Units) | `team-b` gets 4 times the CPU (Central Processing Unit) time of `team-a`. |
+| `team-a` share: 100 / (100 + 400) | 20% = 0.8 CPU (Central Processing Unit) | 20% = 4.8 CPUs (Central Processing Units) | `team-a` waits for a CPU (Central Processing Unit) most of the time. |
+
+**What you will see:**
+
+- `vmstat 1`: column `r` (runnable tasks) is about 2 x the number of CPUs (Central Processing Units): about 8 on the lab VM (Virtual Machine), 48 on my laptop. Column `id` (idle) is 0.
+- `cpu.pressure` of `team-a`: `some avg10` is about 80%. Its tasks wait for a CPU (Central Processing Unit) about 80% of the time.
+- `cpu.pressure` of `team-b`: `some avg10` is about 20%.
+- `cpu.stat`: `nr_throttled` stays 0 for both teams. A weight never throttles. Only a quota (`cpu.max`) throttles.
+
+**With a fixed number instead:** with `--cpu 4` on my 24-CPU laptop, the two teams start only 8 workers for 24 CPUs (Central Processing Units). Every worker gets its own CPU (Central Processing Unit). There is no contention, so both teams get 100% of what they ask, the weights change nothing, and the pressure stays near 0%. You would see no difference between `team-a` and `team-b`.
+
 Each workload starts one worker for each CPU (Central Processing Unit), so each one wants all the CPUs (Central Processing Units). `team-b` has 4 times the weight of `team-a`.
 
 ---
@@ -3898,6 +3916,11 @@ requests=30 catalog_avg=1ms backend_avg=87ms total_avg=95ms
 The backend stage takes about 87 ms (milliseconds): two network round trips of about 42 ms (milliseconds) each (one to open the TCP (Transmission Control Protocol) connection, one for the request and answer). **Write these numbers down.**
 
 Now wait. I will start the problem on your VM (Virtual Machine).
+
+| Version | What happens |
+|---------|--------------|
+| Trainer version (my laptop, 24 CPUs, 64 GB) | I start the problem on my laptop with the same scripts. They size themselves from the number of CPUs (Central Processing Units) and the RAM (Random Access Memory). I wait about 5 minutes before I show the next step. |
+| Trainee version (lab VM (Virtual Machine)) | I start the problem on your VM (Virtual Machine). Wait about 5 minutes, until I tell you to go on. Do not stop any process that you did not start. |
 
 ---
 
