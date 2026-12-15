@@ -1,6 +1,11 @@
 # Day 5: Dynamic Tracing and Production Incident Investigation
 
-By the end of Day 5 you can list and inspect BPF (Berkeley Packet Filter: the kernel feature that runs small verified programs inside the kernel) programs, write bpftrace one-liners and short scripts with tracepoints, kprobes and uprobes, read container metrics from the host, and run a full investigation from first symptom to a written incident report.
+At the end of Day 5 you can:
+
+- List and inspect BPF (Berkeley Packet Filter: the kernel feature that runs small verified programs inside the kernel) programs.
+- Write bpftrace one-liners and short scripts with tracepoints, kprobes and uprobes.
+- Read container metrics from the host.
+- Run a full investigation, from the first symptom to a written incident report.
 
 bpftrace syntax note: Ubuntu 26.04 ships a recent bpftrace that uses `args.field` to read tracepoint arguments. Older versions (0.20 and earlier) used `args->field`. If a one-liner fails with a syntax error on `args.`, try `args->`.
 
@@ -43,7 +48,7 @@ Back to the [course README](../README.md).
 - The list below is the order of work for Day 5.
 - GitHub shows checkboxes in a README.md file, but you cannot click them here. A README is display only.
 - To track progress, use the [Day 5 agenda issue](https://github.com/tektutor/linux-for-site-reliability-engineers-dec2026-malaysia/issues). In a GitHub Issue the same checkboxes can be ticked, and GitHub shows the progress, for example "6 of 18 tasks".
-- Only people with write access to the repository can tick the boxes in that issue. The trainer ticks each item when the class finishes it.
+- Only people with write access to the repository can tick the boxes in that issue. I tick each item when the class finishes it.
 
 - [ ] Install the tools for Day 5
 - [ ] **Module 17: Introduction to eBPF**
@@ -71,6 +76,10 @@ Back to the [course README](../README.md).
 - [ ] **Module 20: Capstone Production Investigation**
   - [ ] Module 20 theory
   - [ ] Capstone: Production investigation
+
+---
+
+> **Note:** I use my own Linux user, `jegan`, in the commands and sample outputs. Replace `jegan` with your own Linux user name wherever you see it. Commands that use `$USER` or `$HOME` already use your own user, so you do not need to change them.
 
 ---
 
@@ -117,7 +126,7 @@ done
 | `for c in ...; do ... done` | Repeat the commands for each tool name in the list. |
 | `printf '%-18s ' "$c"` | Print the tool name, padded to 18 characters, so the results line up. |
 | `command -v $c` | Prints the path of the tool if it is installed. Fails if it is not. |
-| `>/dev/null` | Hide the path. We only need to know if it worked. |
+| `>/dev/null` | Hide the path. You only need to know if it worked. |
 | `&& echo OK \|\| echo MISSING` | Print `OK` if the tool was found, otherwise `MISSING`. |
 
 **Sample output:**
@@ -133,17 +142,17 @@ runqlat-bpfcc      OK
 
 Every line must say `OK`. If a line says `MISSING`, run the `apt install` line from Step 1 that contains that tool's package again, and read the error message.
 
-### Step 3: Let user trainee run Docker
+### Step 3: Let your user run Docker
 
 ```bash
 sudo systemctl enable --now docker
-sudo usermod -aG docker trainee
+sudo usermod -aG docker $USER
 ```
 
 | Part | Meaning |
 |------|---------|
 | `systemctl enable --now docker` | Start the Docker service now, and after every reboot. |
-| `usermod -aG docker trainee` | Add user `trainee` to the `docker` group, so it can run `docker` without `sudo`. |
+| `usermod -aG docker $USER` | Add your user (`$USER`) to the `docker` group, so you can run `docker` without `sudo`. |
 
 The group change takes effect after you log out and log in again (in SSH (Secure Shell: an encrypted remote login), type `exit` and connect again). Then check:
 
@@ -164,7 +173,7 @@ Hello from Docker!
 
 #### eBPF architecture
 
-- **eBPF** (extended Berkeley Packet Filter, often just called BPF) lets you run small programs **inside the Linux kernel**, safely, without changing kernel code and without loading a kernel module.
+- **eBPF** (extended Berkeley Packet Filter, often called BPF) lets you run small programs **inside the Linux kernel**, safely, without changing kernel code and without loading a kernel module.
 - The program runs when an event happens, for example a function call, a tracepoint, a network packet or a timer.
 
 How a BPF (Berkeley Packet Filter) program gets into the kernel:
@@ -524,7 +533,13 @@ A **probe** is the place where a BPF (Berkeley Packet Filter) program attaches. 
 
 #### Before you begin
 
-- The `pricing` program from Day 4 exists in `~/linux-for-site-reliability-engineers-dec2026-malaysia/Day4/`.
+- The `pricing` program from Day 4 (Lab 14.0) exists in `~/linux-for-site-reliability-engineers-dec2026-malaysia/Day4/`. Check with `ls -l ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day4/pricing`. If it does not exist, build it from the source file in the repository:
+
+```bash
+cd ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day4
+gcc -O2 -g -fno-omit-frame-pointer -o pricing scripts/pricing.c
+```
+
 - Time needed: 10 minutes.
 
 **Terms used in this lab**
@@ -571,17 +586,17 @@ sudo bpftrace -l 'kprobe:vfs_*' | wc -l
 #### Step 3: List uprobes in the pricing program
 
 ```bash
-sudo bpftrace -l 'uprobe:/home/trainee/linux-for-site-reliability-engineers-dec2026-malaysia/Day4/pricing:*' | head
+sudo bpftrace -l "uprobe:$HOME/linux-for-site-reliability-engineers-dec2026-malaysia/Day4/pricing:*" | head
 ```
 
 **Sample output:**
 
 ```text
-uprobe:/home/trainee/linux-for-site-reliability-engineers-dec2026-malaysia/Day4/pricing:_start
-uprobe:/home/trainee/linux-for-site-reliability-engineers-dec2026-malaysia/Day4/pricing:apply_discount
-uprobe:/home/trainee/linux-for-site-reliability-engineers-dec2026-malaysia/Day4/pricing:build_label
-uprobe:/home/trainee/linux-for-site-reliability-engineers-dec2026-malaysia/Day4/pricing:find_product
-uprobe:/home/trainee/linux-for-site-reliability-engineers-dec2026-malaysia/Day4/pricing:main
+uprobe:/home/jegan/linux-for-site-reliability-engineers-dec2026-malaysia/Day4/pricing:_start
+uprobe:/home/jegan/linux-for-site-reliability-engineers-dec2026-malaysia/Day4/pricing:apply_discount
+uprobe:/home/jegan/linux-for-site-reliability-engineers-dec2026-malaysia/Day4/pricing:build_label
+uprobe:/home/jegan/linux-for-site-reliability-engineers-dec2026-malaysia/Day4/pricing:find_product
+uprobe:/home/jegan/linux-for-site-reliability-engineers-dec2026-malaysia/Day4/pricing:main
 ```
 
 These are the functions of the Day 4 program. You will attach to them in Lab 18.3.
@@ -850,7 +865,7 @@ interval:s:10 { exit(); }'
 | Line | Meaning |
 |------|---------|
 | `kprobe:vfs_read { @start[tid] = nsecs; }` | At entry, save the time for this thread. |
-| `kretprobe:vfs_read /@start[tid]/` | At return, only if we saw the entry (the filter skips calls that started before tracing). |
+| `kretprobe:vfs_read /@start[tid]/` | At return, only if the entry was recorded (the filter skips calls that started before tracing). |
 | `hist((nsecs - @start[tid]) / 1000)` | Add the elapsed time in microseconds to a histogram, one histogram for each program. |
 | `delete(@start[tid])` | Remove the saved time. |
 
@@ -868,7 +883,15 @@ A **uprobe** attaches to a function in a user program or library. In this lab yo
 
 #### Before you begin
 
-- `pricing`, `pricing-fast` and `logsvc` from Day 4 exist in `~/linux-for-site-reliability-engineers-dec2026-malaysia/Day4/`.
+- `pricing`, `pricing-fast` and `logsvc` from Day 4 exist in `~/linux-for-site-reliability-engineers-dec2026-malaysia/Day4/`. Check with `ls -l ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day4/pricing ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day4/pricing-fast ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day4/logsvc`. If any is missing, build all three from the source files in the repository:
+
+```bash
+cd ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day4
+gcc -O2 -g -fno-omit-frame-pointer -o pricing scripts/pricing.c
+gcc -O2 -g -fno-omit-frame-pointer -DFAST -o pricing-fast scripts/pricing.c
+gcc -O2 -g -fno-omit-frame-pointer -o logsvc scripts/logsvc.c
+```
+
 - Time needed: 15 minutes.
 
 **Terms used in this lab**
@@ -885,13 +908,13 @@ A **uprobe** attaches to a function in a user program or library. In this lab yo
 
 ```bash
 cd ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day4
-sudo bpftrace -e '
-uprobe:/home/trainee/linux-for-site-reliability-engineers-dec2026-malaysia/Day4/pricing:find_product { @start[tid] = nsecs; }
-uretprobe:/home/trainee/linux-for-site-reliability-engineers-dec2026-malaysia/Day4/pricing:find_product /@start[tid]/ {
+sudo bpftrace -e "
+uprobe:$HOME/linux-for-site-reliability-engineers-dec2026-malaysia/Day4/pricing:find_product { @start[tid] = nsecs; }
+uretprobe:$HOME/linux-for-site-reliability-engineers-dec2026-malaysia/Day4/pricing:find_product /@start[tid]/ {
   @us = hist((nsecs - @start[tid]) / 1000);
   @calls = count();
   delete(@start[tid]);
-}' -c ./pricing
+}" -c ./pricing
 ```
 
 This is the same entry and return pattern as Lab 18.2, on a user function.
@@ -932,7 +955,7 @@ uprobes work the same way on libraries. Find the C library used by `logsvc`, and
 
 ```bash
 LIBC=$(ldd ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day4/logsvc | awk '/libc.so/ {print $3}'); echo $LIBC
-sudo systemd-run --unit=logsvc -p User=trainee /home/trainee/linux-for-site-reliability-engineers-dec2026-malaysia/Day4/logsvc
+sudo systemd-run --unit=logsvc -p User=$USER $HOME/linux-for-site-reliability-engineers-dec2026-malaysia/Day4/logsvc
 sudo bpftrace -e "uprobe:$LIBC:malloc /comm == \"logsvc\"/ { @bytes = hist(arg0); } interval:s:3 { exit(); }"
 sudo systemctl stop logsvc
 ```
@@ -968,7 +991,7 @@ The command uses double quotes, so the shell replaces `$LIBC`. The inner quotes 
 dd if=/dev/zero of=/dev/null bs=1M count=1000
 ```
 
-Start it just before Step 2, or run it a few times while Step 2 runs.
+Start it right before Step 2, or run it a few times while Step 2 runs.
 
 ---
 
@@ -1030,12 +1053,21 @@ Maps print automatically when `bpftrace` exits.
 
 #### What you will learn
 
-An average hides the **shape** of a distribution. A histogram shows it: how many events were fast, and how long the slow **tail** is. In this lab you will build two classic histograms: run queue latency and disk I/O (Input/Output: reading data from, or writing data to, a disk or the network) latency.
+An average does not show the **shape** of a distribution. A histogram shows it: how many events were fast, and how long the slow **tail** is. In this lab you will build two common histograms: run queue latency and disk I/O (Input/Output: reading data from, or writing data to, a disk or the network) latency.
 
 #### Before you begin
 
 - You need **two terminals**.
-- `~/linux-for-site-reliability-engineers-dec2026-malaysia/Day2/fio.dat` from Lab 7.2 exists, or `fio` will create it.
+- The 2 GB test file `~/linux-for-site-reliability-engineers-dec2026-malaysia/Day2/fio.dat` from Lab 7.2 exists. The Day 2 Cleanup deletes this file. Check with `ls -lh ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day2/fio.dat`. If the file does not exist, create it now, **before** you start the histogram. If `fio` has to create the file during the test, the histogram shows the writes that create the file, not the reads:
+
+```bash
+mkdir -p ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day2
+dd if=/dev/urandom of=$HOME/linux-for-site-reliability-engineers-dec2026-malaysia/Day2/fio.dat bs=1M count=2048 conv=fsync status=progress
+ls -lh ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day2/fio.dat
+```
+
+  `ls` must show `2.0G`. The `dd` options are explained in Lab 7.2, Step 0.
+
 - Time needed: 15 minutes.
 
 **Terms used in this lab**
@@ -1091,7 +1123,7 @@ stress-ng --cpu 8 --timeout 20s
 
 - Most wake-ups got a CPU (Central Processing Unit) within 32 microseconds.
 - But a **tail** of a few hundred waited 2 to 8 ms (`[2K, 4K)` and `[4K, 8K)` microseconds).
-- An average would hide this tail. The tail is what slow requests feel.
+- An average would hide this tail. The tail shows the latency of the slow requests.
 
 ---
 
@@ -1148,7 +1180,13 @@ You will collect stack traces with `bpftrace`:
 
 #### Before you begin
 
-- `pricing` (Day 4) and `latsvc` (Day 3) exist.
+- `pricing` (Day 4) and `latsvc` (Day 3) exist. Check with `ls -l ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day4/pricing ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day3/latsvc`. If either is missing, build it from the source files in the repository:
+
+```bash
+cd ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day4 && gcc -O2 -g -fno-omit-frame-pointer -o pricing scripts/pricing.c
+cd ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day3 && gcc -O1 -g -o latsvc scripts/latsvc.c
+```
+
 - Time needed: 15 minutes.
 
 **Terms used in this lab**
@@ -1331,7 +1369,7 @@ Linux kernel (cgroup files, /proc)  ->  agent (cAdvisor, node_exporter)  ->  Pro
 | Display | Grafana dashboards and alerts. |
 
 - Every dashboard number starts in a kernel file.
-- When a dashboard looks wrong, or its 60-second average hides a short problem, read the kernel file directly on the host.
+- When a dashboard looks wrong, or its 60-second average does not show a short problem, read the kernel file directly on the host.
 
 ---
 
@@ -1356,7 +1394,7 @@ You will start a container and look at it from the host. You will see that a con
 
 #### Before you begin
 
-- Docker is installed in the lab VM (Virtual Machine) and the `trainee` user can run `docker` commands.
+- Docker is installed in the lab VM (Virtual Machine) and the `jegan` user can run `docker` commands.
 - Time needed: 10 minutes.
 
 **Terms used in this lab**
@@ -1364,7 +1402,7 @@ You will start a container and look at it from the host. You will see that a con
 | Term | Meaning |
 |------|---------|
 | Container | A process (or group of processes) that runs with its own namespaces and cgroup limits. |
-| Image | A packaged file system that a container starts from. Here we use `alpine:3.22`, a very small Linux image. |
+| Image | A packaged file system that a container starts from. In this course I use `alpine:3.22`, a very small Linux image. |
 | Namespace | A kernel feature that limits what a process can **see**: for example, which processes, which network interfaces, which hostname. |
 | PID | Process ID. A number the kernel gives to each process. |
 | `lsns` | A tool that lists the namespaces of a process. |
@@ -1662,7 +1700,7 @@ max
 | `max` | Memory: no limit. |
 | `max` | Processes: no limit. |
 
-We started `c1` without limits, so every value is `max`. In the next labs you start containers with limits and see these values change.
+You started `c1` without limits, so every value is `max`. In the next labs you start containers with limits and see these values change.
 
 ---
 
@@ -1690,7 +1728,7 @@ You will run a container with a CPU (Central Processing Unit) limit and compare 
 | Term | Meaning |
 |------|---------|
 | `--cpus 0.5` | A Docker option that limits the container to half of one CPU (Central Processing Unit). |
-| `yes` | A program that prints `y` without stopping. We use it to keep a CPU (Central Processing Unit) busy. |
+| `yes` | A program that prints `y` without stopping. You use it to keep a CPU (Central Processing Unit) busy. |
 | `docker stats` | Shows CPU (Central Processing Unit) and memory use of containers, measured against their limits. |
 | `nproc` | Prints the number of CPUs (Central Processing Units) the program thinks it can use. |
 | `/proc/meminfo` | A kernel file with memory information of the whole machine. |
@@ -1800,7 +1838,7 @@ Keep the container `busy` running. You use it in the next lab.
 
 #### What you will learn
 
-You will read `cpu.stat` and `cpu.pressure` of the `busy` container and prove that its CPU (Central Processing Unit) limit holds it back. Then you will measure how a CPU (Central Processing Unit) limit makes a short task take longer.
+You will read `cpu.stat` and `cpu.pressure` of the `busy` container and prove that its CPU (Central Processing Unit) limit slows it down. Then you will measure how a CPU (Central Processing Unit) limit makes a short task take longer.
 
 #### Before you begin
 
@@ -2143,7 +2181,7 @@ You will connect common container metrics from monitoring platforms to the kerne
 | Metric | A named number that a monitoring system collects again and again over time. |
 | Monitoring agent | A program on each server that reads system data and sends it to a monitoring platform. |
 | cAdvisor | Container Advisor. The agent that Kubernetes uses to collect container metrics. It is built into the kubelet. |
-| Working set | Memory that a container is using and cannot give back quickly. Kubernetes uses it to decide on memory evictions. |
+| Working set | Memory that a container uses and cannot give back fast. Kubernetes uses it to decide on memory evictions. |
 
 ---
 
@@ -2239,7 +2277,7 @@ You will investigate an unknown problem from start to finish, with the method yo
 5. Recommend corrective actions.
 6. Present an incident report.
 
-A small web service, `shop`, becomes slow. The trainer starts one of five problems on your VM (Virtual Machine) and does not tell you which one. Your team finds it.
+A small web service, `shop`, becomes slow. I start one of five problems on your VM (Virtual Machine) and do not tell you which one. Your team finds it.
 
 #### Before you begin
 
@@ -2254,7 +2292,7 @@ A small web service, `shop`, becomes slow. The trainer starts one of five proble
 | Part C: Incident report | 30 minutes |
 | Presentation | 10 minutes for each team |
 
-If there is time, the trainer starts a different problem and you do a second round.
+If there is time, I start a different problem and you do a second round.
 
 Files for this lab: [`shop.py`](scripts/shop.py) and [`shopcheck.sh`](scripts/shopcheck.sh). The steps below create the same files with `cat`, so you can use either.
 
@@ -2301,7 +2339,7 @@ cat > shop.py <<'EOF'
 #!/usr/bin/env python3
 # shop.py: capstone service. Per request: CPU work, 32 catalog reads, one backend call.
 import hashlib, http.server, socketserver, os, random, time, urllib.request
-CATALOG = '/home/trainee/linux-for-site-reliability-engineers-dec2026-malaysia/Day2/catalog.dat'
+CATALOG = os.path.expanduser('~/linux-for-site-reliability-engineers-dec2026-malaysia/Day2/catalog.dat')
 BACKEND = 'http://10.10.0.2:9090/item.bin'
 fd = os.open(CATALOG, os.O_RDONLY)
 blocks = os.fstat(fd).st_size // 4096
@@ -2363,7 +2401,7 @@ chmod +x shop.py shopcheck.sh
 ##### Step A4: Start the service and record the healthy state
 
 ```bash
-sudo systemd-run --unit=shop -p User=trainee /home/trainee/linux-for-site-reliability-engineers-dec2026-malaysia/Day5/shop.py
+sudo systemd-run --unit=shop -p User=$USER $HOME/linux-for-site-reliability-engineers-dec2026-malaysia/Day5/shop.py
 cat ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day2/catalog.dat > /dev/null
 ./shopcheck.sh 30 | tee ~/linux-for-site-reliability-engineers-dec2026-malaysia/evidence/capstone-healthy.txt
 ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/scripts/baseline.sh 180
@@ -2373,7 +2411,7 @@ cat ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day2/catalog.dat > /
 
 | Part | Meaning |
 |------|---------|
-| `systemd-run --unit=shop -p User=trainee` | Run `shop.py` as a service named `shop`, as the user `trainee`. |
+| `systemd-run --unit=shop -p User=$USER` | Run `shop.py` as a service named `shop`, as your user (`$USER`), not as root. |
 | `cat catalog.dat > /dev/null` | Read the whole file once, so it is in the page cache, as in normal operation. |
 | `tee FILE` | Show the output on the screen and also save it to the file. |
 | `baseline.sh 180` | Record a healthy baseline for 180 seconds (from Lab 4.1). |
@@ -2382,7 +2420,7 @@ cat ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day2/catalog.dat > /
 
 ```text
 09:40:12 requests=30 cpu=16ms catalog=1ms backend=87ms total=106ms
-baseline saved in /home/trainee/linux-for-site-reliability-engineers-dec2026-malaysia/evidence/baseline-20261211-0940
+baseline saved in /home/jegan/linux-for-site-reliability-engineers-dec2026-malaysia/evidence/baseline-20261211-0940
 ```
 
 **How to read the output:**
@@ -2396,7 +2434,7 @@ baseline saved in /home/trainee/linux-for-site-reliability-engineers-dec2026-mal
 
 **Write these numbers down.** Many real services report the time of each stage, as metrics or as fields in their logs. Use these numbers to decide where to look first. Then prove the cause with system evidence.
 
-Now wait. The trainer will start the problem on your VM (Virtual Machine).
+Now wait. I will start the problem on your VM (Virtual Machine).
 
 ---
 
@@ -2421,7 +2459,7 @@ sudo -v
 | Part | Meaning |
 |------|---------|
 | `sudo -v` | Enter your password now, so the `sudo` commands inside `first60.sh` do not stop to ask for it. |
-| `~/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/scripts/first60.sh` | Run without `sudo`, so `~` is still `/home/trainee` and the output goes to your evidence folder. |
+| `~/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/scripts/first60.sh` | Run without `sudo`, so `~` is still `/home/jegan` and the output goes to your evidence folder. |
 
 Write one sentence: **which stage grew, by how much, and since when.** To find the start time, look at `sar -q`, `sar -u`, `sar -r` and `journalctl --since '-30 min'`.
 
@@ -2467,7 +2505,7 @@ A cause is confirmed only when **all three** of these are true:
 | Mechanism | Can you explain, step by step, how it makes the slow stage slow? |
 | Experiment | When you remove or limit it, does `shopcheck.sh` return to the baseline numbers? |
 
-**Ask the trainer before you stop any process that you did not start.** In production, the owner of that workload must agree first.
+**Ask me before you stop any process that you did not start.** In production, the owner of that workload must agree first.
 
 ##### Step B5: Recommend corrective actions
 

@@ -1,8 +1,18 @@
 # Day 2: Memory, Storage, Network and Resource Investigation
 
-By the end of Day 2 you can tell real memory pressure from a full page cache, measure disk latency and queueing, find retransmissions and DNS (Domain Name System: the service that turns host names into IP addresses) delay, and use cgroups and Pressure Stall Information (PSI) to see which workload is suffering.
+At the end of Day 2 you can:
 
-Safety note for the memory labs: Ubuntu Desktop runs **systemd-oomd** as well as the kernel OOM (Out Of Memory: the state when the kernel cannot find free memory) killer. systemd-oomd watches memory pressure and swap use per cgroup and can kill a whole terminal session before the kernel acts. Labs that push memory run the load as a separate systemd unit, so oomd or the kernel kills the unit, not your terminal. Run `oomctl` to see what oomd watches.
+- Tell real memory pressure from a full page cache.
+- Measure disk latency and queueing.
+- Find retransmissions and DNS (Domain Name System: the service that turns host names into IP addresses) delay.
+- Use cgroups and Pressure Stall Information (PSI) to see which workload waits for resources.
+
+**Safety note for the memory labs:**
+
+- Ubuntu Desktop runs **systemd-oomd** and the kernel OOM (Out Of Memory: the state when the kernel cannot find free memory) killer.
+- systemd-oomd watches memory pressure and swap use per cgroup. It can kill a whole terminal session before the kernel acts.
+- So the memory labs run the load as a separate systemd unit. Then oomd or the kernel kills the unit, not your terminal.
+- Run `oomctl` to see what oomd watches.
 
 Back to the [course README](../README.md).
 
@@ -48,7 +58,7 @@ Back to the [course README](../README.md).
 - The list below is the order of work for Day 2.
 - GitHub shows checkboxes in a README.md file, but you cannot click them here. A README is display only.
 - To track progress, use the [Day 2 agenda issue](https://github.com/tektutor/linux-for-site-reliability-engineers-dec2026-malaysia/issues). In a GitHub Issue the same checkboxes can be ticked, and GitHub shows the progress, for example "6 of 18 tasks".
-- Only people with write access to the repository can tick the boxes in that issue. The trainer ticks each item when the class finishes it.
+- Only people with write access to the repository can tick the boxes in that issue. I tick each item when the class finishes it.
 
 - [ ] Install the tools for Day 2
 - [ ] **Module 5: Linux Memory Behaviour**
@@ -81,6 +91,10 @@ Back to the [course README](../README.md).
   - [ ] Lab 8.4: DNS (Domain Name System) delays
   - [ ] Lab 8.5: Resource contention with cgroups and PSI (Pressure Stall Information)
 - [ ] Day 2 Hands-on Investigation: The slow checkout
+
+---
+
+> **Note:** I use my own Linux user, `jegan`, in the commands and sample outputs. Replace `jegan` with your own Linux user name wherever you see it. Commands that use `$USER` or `$HOME` already use your own user, so you do not need to change them.
 
 ---
 
@@ -135,7 +149,7 @@ done
 | `for c in ...; do ... done` | Repeat the commands for each tool name in the list. |
 | `printf '%-18s ' "$c"` | Print the tool name, padded to 18 characters, so the results line up. |
 | `command -v $c` | Prints the path of the tool if it is installed. Fails if it is not. |
-| `>/dev/null` | Hide the path. We only need to know if it worked. |
+| `>/dev/null` | Hide the path. You only need to know if it worked. |
 | `&& echo OK \|\| echo MISSING` | Print `OK` if the tool was found, otherwise `MISSING`. |
 
 **Sample output:**
@@ -179,7 +193,7 @@ If it fails after a kernel update, run the `linux-modules-extra` line from Step 
 - **Physical memory** is the RAM (Random Access Memory: the main memory of the computer) in the machine.
 - **Virtual memory** is the private address space that the kernel gives to each process.
 - Each process sees addresses from 0 to a very large number, as if it had all memory to itself.
-- The kernel maps the virtual addresses that a process really uses to physical RAM (Random Access Memory), in blocks called **pages** (4 KB on most systems).
+- The kernel maps the virtual addresses that a process uses to physical RAM (Random Access Memory), in blocks called **pages** (4 KB on most systems).
 - The map is kept in **page tables**.
 
 | Term | Meaning |
@@ -191,7 +205,7 @@ If it fails after a kernel update, run the `linux-modules-extra` line from Step 
 | Page fault | The process uses an address whose page is not in RAM (Random Access Memory) yet. A minor fault is fixed in memory. A major fault needs a disk read and is much slower. |
 
 - Linux allows processes to reserve more virtual memory than there is RAM (this is called **overcommit**).
-- Problems start only when processes really use the memory.
+- Problems start only when processes use the memory.
 
 #### Page cache
 
@@ -269,13 +283,13 @@ If it fails after a kernel update, run the `linux-modules-extra` line from Step 
 A process can **reserve** a lot of memory but **use** only a small part of it.
 
 - **Virtual memory** is the memory a process has reserved. `ps` shows it as `VSZ`.
-- **Resident memory** is the part that is really in RAM (Random Access Memory) now. `ps` shows it as `RSS`.
+- **Resident memory** is the part that is in RAM (Random Access Memory) now. `ps` shows it as `RSS`.
 
 In this lab you will read the system memory counters, then start a process that reserves 1 GiB (gibibytes) but uses only 100 MiB (mebibytes, 1,048,576 bytes).
 
 #### Before you begin
 
-- You are logged in to the lab VM (Virtual Machine) as `trainee`, in a terminal.
+- You are logged in to the lab VM (Virtual Machine) as `jegan`, in a terminal.
 - The folder `~/linux-for-site-reliability-engineers-dec2026-malaysia/Day2` exists. If not: `mkdir -p ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day2`
 - Time needed: 15 minutes.
 
@@ -333,7 +347,7 @@ Swap:          4.0Gi          0B       4.0Gi
 grep -E 'MemTotal|MemFree|MemAvailable|^Cached|Buffers|AnonPages|Shmem:|SwapTotal|SwapFree|Dirty|Committed_AS|CommitLimit' /proc/meminfo
 ```
 
-`/proc/meminfo` is the kernel's full memory report. `free` reads its numbers from this file. `grep -E` shows only the lines we need.
+`/proc/meminfo` is the kernel's full memory report. `free` reads its numbers from this file. `grep -E` shows only the lines you need.
 
 **Sample output:**
 
@@ -359,7 +373,7 @@ Committed_AS:    5021336 kB
 | `MemTotal` | Total RAM (Random Access Memory) the kernel can use. |
 | `MemFree` | RAM (Random Access Memory) not used for anything. |
 | `MemAvailable` | RAM (Random Access Memory) available for new work, including cache that can be dropped. |
-| `Cached` | File data in the page cache. Clean cache is cheap to reclaim (free again). |
+| `Cached` | File data in the page cache. Clean cache is fast to reclaim (free again). |
 | `Dirty` | Changed file data not yet written to disk. It must be written before the kernel can free it. |
 | `AnonPages` | Anonymous memory of processes (heap, stacks). It can only go to swap. |
 | `Shmem` | Shared memory and files in `tmpfs`. |
@@ -446,7 +460,7 @@ The Python process ends by itself after 2 minutes.
 | How much is file cache? | `buff/cache`, or `Cached` |
 | How much is process memory? | `AnonPages` |
 | How much has one process reserved? | `VSZ` / `VmSize` |
-| How much does one process really use? | `RSS` / `VmRSS` |
+| How much does one process use? | `RSS` / `VmRSS` |
 
 ---
 
@@ -666,7 +680,7 @@ In **Terminal 1**:
 ```bash
 MB=$(( $(awk '/MemTotal/ {print $2}' /proc/meminfo) / 1024 + 1024 ))
 echo $MB
-sudo systemd-run --unit=memhog -p User=trainee \
+sudo systemd-run --unit=memhog -p User=$USER \
   stress-ng --vm 1 --vm-bytes ${MB}M --vm-keep --vm-method write64 --timeout 150s
 ```
 
@@ -677,7 +691,7 @@ sudo systemd-run --unit=memhog -p User=trainee \
 | `systemd-run --unit=memhog` | Run the load as a separate service called `memhog`, with its own cgroup. |
 | `stress-ng --vm 1` | 1 worker that allocates memory. |
 | `--vm-bytes ${MB}M` | Allocate RAM (Random Access Memory) size plus 1 GiB (gibibytes). |
-| `--vm-keep` | Keep the memory; do not free it and allocate again. |
+| `--vm-keep` | Keep the memory. Do not free it and allocate again. |
 | `--vm-method write64` | Write to all the memory all the time, so every page is in use. |
 | `--timeout 150s` | Stop after 150 seconds. |
 
@@ -874,7 +888,7 @@ EOF
 | Line | Meaning |
 |------|---------|
 | `bytearray(100 << 20)` | Allocate 100 MiB (mebibytes). |
-| `b[::4096] = ...` | Write one byte in every page, so all pages are really in RAM (Random Access Memory). |
+| `b[::4096] = ...` | Write one byte in every page, so all pages are in RAM (Random Access Memory). |
 | `hold.append(b)` | Keep a reference, so the memory is never freed. |
 | `time.sleep(0.2)` | Wait 0.2 seconds, then allocate again. This is 500 MiB (mebibytes) per second. |
 
@@ -893,13 +907,13 @@ sudo swapoff -a
 #### Step 3: Start the program as a service
 
 ```bash
-sudo systemd-run --unit=leaky -p User=trainee -p OOMScoreAdjust=500 python3 /home/trainee/linux-for-site-reliability-engineers-dec2026-malaysia/Day2/leak.py
+sudo systemd-run --unit=leaky -p User=$USER -p OOMScoreAdjust=500 python3 $HOME/linux-for-site-reliability-engineers-dec2026-malaysia/Day2/leak.py
 ```
 
 | Part | Meaning |
 |------|---------|
 | `--unit=leaky` | Name the service `leaky.service`. |
-| `-p User=trainee` | Run as `trainee`. |
+| `-p User=$USER` | Run the program as your user, not as root. `$USER` is your Linux user name, for example `jegan`. |
 | `-p OOMScoreAdjust=500` | Set `oom_score_adj` to 500, so this process is the preferred victim. Other processes are safe. |
 
 ---
@@ -940,7 +954,7 @@ systemctl status leaky --no-pager | head -6
 [Mon Dec  8 10:31:02 2026] Out of memory: Killed process 8840 (python3) total-vm:6981204kB, anon-rss:6702100kB, file-rss:2048kB, shmem-rss:0kB, UID:1000 pgtables:13212kB oom_score_adj:500
 [Mon Dec  8 10:31:02 2026] oom_reaper: reaped process 8840 (python3), now anon-rss:0kB, file-rss:0kB, shmem-rss:0kB
 
-× leaky.service - /usr/bin/python3 /home/trainee/linux-for-site-reliability-engineers-dec2026-malaysia/Day2/leak.py
+× leaky.service - /usr/bin/python3 /home/jegan/linux-for-site-reliability-engineers-dec2026-malaysia/Day2/leak.py
      Loaded: loaded (/run/systemd/transient/leaky.service; transient)
      Active: failed (Result: oom-kill) since Mon 2026-12-08 10:31:02 +08; 20s ago
 ```
@@ -1134,7 +1148,7 @@ The program opens `/etc/hostname` 5 times per second and keeps every file open. 
 #### Step 2: Start it as a service with a limit of 1024 open files
 
 ```bash
-sudo systemd-run --unit=fdleak -p User=trainee -p LimitNOFILE=1024 python3 /home/trainee/linux-for-site-reliability-engineers-dec2026-malaysia/Day2/fdleak.py
+sudo systemd-run --unit=fdleak -p User=$USER -p LimitNOFILE=1024 python3 $HOME/linux-for-site-reliability-engineers-dec2026-malaysia/Day2/fdleak.py
 P=$(systemctl show -p MainPID --value fdleak)
 echo $P
 ```
@@ -1157,7 +1171,7 @@ The arguments in `cmdline` are separated by a zero byte. `tr '\0' ' '` changes e
 **Sample output:**
 
 ```text
-/usr/bin/python3 /home/trainee/linux-for-site-reliability-engineers-dec2026-malaysia/Day2/fdleak.py
+/usr/bin/python3 /home/jegan/linux-for-site-reliability-engineers-dec2026-malaysia/Day2/fdleak.py
 ```
 
 ---
@@ -1235,7 +1249,7 @@ cancelled_write_bytes: 0
 |------|---------|
 | `rchar`, `wchar` | Bytes the process asked to read and write (from any source). |
 | `syscr`, `syscw` | Number of read and write system calls. |
-| `read_bytes`, `write_bytes` | Bytes that really came from, or went to, the **disk**. |
+| `read_bytes`, `write_bytes` | Bytes that came from, or went to, the **disk**. |
 
 `rchar` is 4821 but `read_bytes` is 0: all reads came from the page cache, not from the disk.
 
@@ -1547,7 +1561,7 @@ df -h /; du -sh $HOME/linux-for-site-reliability-engineers-dec2026-malaysia/Day2
 ```text
 Filesystem      Size  Used Avail Use% Mounted on
 /dev/sda2        98G   21G   72G  23% /
-12K /home/trainee/linux-for-site-reliability-engineers-dec2026-malaysia/Day2
+12K /home/jegan/linux-for-site-reliability-engineers-dec2026-malaysia/Day2
 ```
 
 **Column headings in this output:**
@@ -1575,7 +1589,7 @@ sudo lsof +L1 | grep big.log
 
 ```text
 COMMAND   PID    USER FD   TYPE DEVICE   SIZE/OFF NLINK    NODE NAME
-tail    9302 trainee  3r   REG    8,2 2147483648     0 1311022 /home/trainee/linux-for-site-reliability-engineers-dec2026-malaysia/Day2/big.log (deleted)
+tail    9302 jegan  3r   REG    8,2 2147483648     0 1311022 /home/jegan/linux-for-site-reliability-engineers-dec2026-malaysia/Day2/big.log (deleted)
 ```
 
 **Column headings in this output:**
@@ -1614,7 +1628,7 @@ On production, the same thing happens when a log file is rotated (renamed or del
 |---------|---------------|
 | `sudo lsof -i :22` | Processes that listen on, or connect to, port 22. |
 | `sudo lsof +D /var/log` | Open files under the folder `/var/log`. |
-| `sudo lsof -u trainee \| wc -l` | The number of open files of the user `trainee`. |
+| `sudo lsof -u jegan \| wc -l` | The number of open files of the user `jegan`. |
 
 ---
 
@@ -1883,7 +1897,7 @@ L3 cache:                 48 MiB (4 instances)
 | `Model name` | The real CPU (Central Processing Unit) of the host. Write this in every report. |
 | `Thread(s) per core: 1`, `Core(s) per socket: 4`, `Socket(s): 1` | 1 x 4 x 1 = 4 CPUs (Central Processing Units). |
 | `Hypervisor vendor` | The VM (Virtual Machine) runs under a hypervisor. VirtualBox often shows `KVM` here, because it uses the KVM (Kernel-based Virtual Machine: the virtualisation feature built into Linux) interface for its guests. |
-| `L2`, `L3` | Cache sizes. In a VM (Virtual Machine), these numbers may not match the real hardware exactly. |
+| `L2`, `L3` | Cache sizes. In a VM (Virtual Machine), these numbers may be different from the real hardware. |
 
 ---
 
@@ -1960,8 +1974,11 @@ Write these in every incident report: CPU (Central Processing Unit) model, numbe
 
 - **Latency** is the time one I/O (Input/Output) request takes, from when it is sent until it is completed.
 - `iostat -x` shows it as `r_await` (reads) and `w_await` (writes), in milliseconds, including the time the request waited in the queue.
-- Typical values: under 1 ms (milliseconds) for NVMe (Non-Volatile Memory Express), 1 to 10 ms (milliseconds) for SATA (Serial ATA: an older, slower disk interface) SSD (Solid State Drive) or cloud disks, 5 to 20 ms (milliseconds) for spinning disks.
-- Your application feels latency directly.
+- Typical values:
+  - NVMe (Non-Volatile Memory Express): under 1 ms (milliseconds).
+  - SATA (Serial ATA: an older, slower disk interface) SSD (Solid State Drive) or cloud disks: 1 to 10 ms (milliseconds).
+  - Spinning disks: 5 to 20 ms (milliseconds).
+- Your application waits for every millisecond of latency.
 
 #### IOPS and throughput
 
@@ -2002,7 +2019,7 @@ Write these in every incident report: CPU (Central Processing Unit) model, numbe
 #### Block-layer bottlenecks
 
 - A **bottleneck** is the one place in a system that limits the speed of the whole system.
-- In the block layer, the request can wait before it ever reaches the device: in the I/O (Input/Output) scheduler queue, or because a cgroup I/O (Input/Output) limit (`io.max`) holds it back.
+- In the block layer, the request can wait before it ever reaches the device: in the I/O (Input/Output) scheduler queue, or because a cgroup I/O (Input/Output) limit (`io.max`) makes it wait.
 - With `blktrace` you see each request's events: `Q` (queued), `D` (sent to the device) and `C` (completed).
 - A long `Q` (queued) to `D` (dispatched to the device) time means the wait is in the block layer.
 - A long `D` (dispatched to the device) to `C` (completed) time means the device is slow.
@@ -2164,16 +2181,57 @@ DISK=$(lsblk -dno NAME | grep -E '^(sd|vd|nvme)' | head -1); echo $DISK
 
 | Term | Meaning |
 |------|---------|
-| Percentile | The 99th percentile (p99) latency is the value that 99% of requests are faster than. It shows what the slowest 1% of requests feel. |
+| Percentile | The 99th percentile (p99) latency is the value that 99% of requests are faster than. It shows the latency of the slowest 1% of requests. |
 | `libaio` | Linux asynchronous I/O (Input/Output). A program can send many requests without waiting for each one. |
 | Direct I/O (Input/Output) | Reads and writes that skip the page cache and go straight to the disk. |
+
+---
+
+#### Step 0: Create the test file fio.dat (Terminal 1)
+
+`fio` reads from a 2 GB test file. Create the file with `dd`:
+
+```bash
+cd ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day2
+dd if=/dev/urandom of=$HOME/linux-for-site-reliability-engineers-dec2026-malaysia/Day2/fio.dat bs=1M count=2048 conv=fsync status=progress
+ls -lh ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day2/fio.dat
+```
+
+| Part | Meaning |
+|------|---------|
+| `dd` | Copies data, one block at a time. Here it creates a file. |
+| `if=/dev/urandom` | Input file. `/dev/urandom` is a special file that returns random bytes. |
+| `of=.../fio.dat` | Output file. `dd` creates this file. |
+| `bs=1M` | Each block is 1 MiB (mebibyte, 1,048,576 bytes). |
+| `count=2048` | Write 2048 blocks. 2048 x 1 MiB = 2 GiB. `ls -lh` shows it as `2.0G`. |
+| `conv=fsync` | Write all data to the disk before `dd` ends. |
+| `status=progress` | Show the progress while `dd` runs. |
+| `ls -lh` | Show the file and its size in a human-readable unit. |
+
+**Sample output:**
+
+```text
+2048+0 records in
+2048+0 records out
+2147483648 bytes (2.1 GB, 2.0 GiB) copied, 9.84 s, 218 MB/s
+-rw-rw-r-- 1 jegan jegan 2.0G Dec 10 10:02 /home/jegan/linux-for-site-reliability-engineers-dec2026-malaysia/Day2/fio.dat
+```
+
+**How to read the output:**
+
+| Value | Meaning |
+|-------|---------|
+| `2048+0 records in` / `out` | `dd` read and wrote 2048 full blocks of 1 MiB. `+0` means no partial blocks. |
+| `9.84 s, 218 MB/s` | Time taken and write speed. Your numbers will be different. |
+| `2.0G` | The test file is ready. |
+
+If `dd` says `No space left on device`, the disk is full. Check the free space with `df -h ~`. You need about 2 GB.
 
 ---
 
 #### Step 1: Run fio at queue depth 1 (Terminal 1)
 
 ```bash
-cd ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day2
 fio --name=qd1 --filename=$HOME/linux-for-site-reliability-engineers-dec2026-malaysia/Day2/fio.dat --size=2G --rw=randread --bs=4k \
     --direct=1 --ioengine=libaio --iodepth=1 --runtime=30 --time_based --group_reporting
 ```
@@ -2181,7 +2239,7 @@ fio --name=qd1 --filename=$HOME/linux-for-site-reliability-engineers-dec2026-mal
 | Part | Meaning |
 |------|---------|
 | `--name=qd1` | A name for this test. |
-| `--filename=... --size=2G` | Use a 2 GB test file. `fio` creates it the first time. |
+| `--filename=... --size=2G` | Read from the 2 GB test file you created in Step 0. |
 | `--rw=randread` | Random reads. |
 | `--bs=4k` | Each read is 4 KiB (kibibytes). |
 | `--direct=1` | Skip the page cache, so every read goes to the disk. |
@@ -2293,7 +2351,7 @@ The only change is `--iodepth=32`. `grep` keeps only the IOPS (Input/Output Oper
 
 1. At queue depth 1, `%util` was 96%, but the disk could do 9 times more work. **`%util` near 100 did not mean the disk was full.** SSDs (Solid State Drives) and virtual disks serve many requests in parallel. `%util` only means "at least one request was in flight".
 2. More requests in flight gave more IOPS (Input/Output Operations Per Second), but each request took longer. **Throughput and latency trade against each other.**
-3. Read the percentiles, not only the average. The 99.9th percentile is what your slowest users feel.
+3. Read the percentiles, not only the average. The 99.9th percentile is the latency that your slowest users get.
 
 Keep `fio.dat`. You need it in Lab 7.5.
 
@@ -2361,7 +2419,7 @@ cat /sys/block/$DISK/device/queue_depth 2>/dev/null
 | File | Meaning |
 |------|---------|
 | `queue/nr_requests` | The size of the block layer queue in the kernel. |
-| `device/queue_depth` | The size of the device's own queue. A SATA (Serial ATA) disk in VirtualBox shows 32. Some virtual disks do not have this file. `2>/dev/null` hides the error. |
+| `device/queue_depth` | The size of the device's own queue. A SATA (Serial ATA) disk in VirtualBox shows 32. Some virtual disks do not have this file. `2>/dev/null` does not show the error. |
 
 ---
 
@@ -2372,7 +2430,7 @@ cat /sys/block/$DISK/device/queue_depth 2>/dev/null
 - **Buffered writes** go into the page cache in RAM (Random Access Memory). The kernel writes them to the disk later. This is called **writeback**. The program does not wait for the disk.
 - **`fsync`** is a system call that tells the kernel: "write my data to the disk now, and wait until it is safe". Databases call it at every commit.
 
-In this lab you will see how much slower writes are with `fsync`, and how writeback hides disk latency.
+In this lab you will see how much slower writes are with `fsync`, and how writeback keeps disk latency away from the application.
 
 #### Before you begin
 
@@ -2509,7 +2567,12 @@ You will see that the device can look healthy while the workload waits all the t
 
 #### Before you begin
 
-- You did Lab 7.2, so `~/linux-for-site-reliability-engineers-dec2026-malaysia/Day2/fio.dat` (2 GB) exists.
+- The 2 GB test file `~/linux-for-site-reliability-engineers-dec2026-malaysia/Day2/fio.dat` from Lab 7.2 exists. Check with `ls -lh ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day2/fio.dat`. If it does not exist, create it (Lab 7.2, Step 0):
+
+```bash
+dd if=/dev/urandom of=$HOME/linux-for-site-reliability-engineers-dec2026-malaysia/Day2/fio.dat bs=1M count=2048 conv=fsync status=progress
+```
+
 - Set the name of your disk in this terminal. VirtualBox uses `sda`, UTM on Apple Silicon uses `vda`:
 
 ```bash
@@ -2532,8 +2595,8 @@ DISK=$(lsblk -dno NAME | grep -E '^(sd|vd|nvme)' | head -1); echo $DISK
 #### Step 1: Start a workload limited to 200 read IOPS
 
 ```bash
-sudo systemd-run --unit=slowio -p User=trainee -p "IOReadIOPSMax=/dev/$DISK 200" \
-  fio --name=slow --filename=/home/trainee/linux-for-site-reliability-engineers-dec2026-malaysia/Day2/fio.dat --size=2G --rw=randread \
+sudo systemd-run --unit=slowio -p User=$USER -p "IOReadIOPSMax=/dev/$DISK 200" \
+  fio --name=slow --filename=$HOME/linux-for-site-reliability-engineers-dec2026-malaysia/Day2/fio.dat --size=2G --rw=randread \
       --bs=4k --direct=1 --ioengine=libaio --iodepth=16 --runtime=60 --time_based
 sleep 5
 ```
@@ -2541,6 +2604,7 @@ sleep 5
 | Part | Meaning |
 |------|---------|
 | `--unit=slowio` | Run `fio` as the service `slowio`, in its own cgroup. |
+| `-p User=$USER` | Run `fio` as your user, not as root. `$USER` is your Linux user name, for example `jegan`. |
 | `-p "IOReadIOPSMax=/dev/$DISK 200"` | The cgroup can do at most 200 read requests per second on this disk. |
 | `--iodepth=16` | `fio` tries to keep 16 requests in flight. |
 | `--runtime=60` | Run for 60 seconds. Do Steps 2 to 4 within this time. |
@@ -2662,7 +2726,7 @@ sudo systemctl stop slowio 2>/dev/null; rm -f ~/linux-for-site-reliability-engin
 |----------------|---------------------------|
 | `iostat` | The device is healthy. |
 | cgroup `io.pressure` | The workload waits 99% of the time. |
-| `blktrace` | Requests arrive slowly; each one is fast on the device. |
+| `blktrace` | Requests arrive slowly. Each one is fast on the device. |
 | Conclusion | The limit is above the device. |
 
 ---
@@ -2703,7 +2767,7 @@ sudo systemctl stop slowio 2>/dev/null; rm -f ~/linux-for-site-reliability-engin
 
 - **Round-trip time** (RTT) is the time for a packet to go to the other host and for the answer to come back.
 - `ping` measures it with ICMP (Internet Control Message Protocol: the protocol that ping uses), and `ss -ti` shows the RTT (Round-Trip Time) that TCP (Transmission Control Protocol) measures for each connection.
-- A new HTTPS (Hypertext Transfer Protocol Secure: HTTP encrypted with TLS) connection needs several round trips before the first byte of data (TCP handshake, TLS (Transport Layer Security: the encryption used by HTTPS) handshake, then the request), so a 40 ms (milliseconds) RTT (Round-Trip Time) can add 120 ms (milliseconds) or more to a request.
+- A new HTTPS (Hypertext Transfer Protocol Secure: HTTP encrypted with TLS) connection needs several round trips before the first byte of data: the TCP handshake, the TLS (Transport Layer Security: the encryption used by HTTPS) handshake, then the request. So a 40 ms (milliseconds) RTT (Round-Trip Time) can add 120 ms (milliseconds) or more to a request.
 - Connection reuse (keep-alive) removes most of this.
 
 #### Retransmissions
@@ -3084,7 +3148,7 @@ ss -Htan state time-wait | wc -l
 | Part | Meaning |
 |------|---------|
 | `for i in $(seq 200); do curl ...; done` | Send 200 short HTTP (Hypertext Transfer Protocol) requests. Each `curl` opens and closes its own connection. |
-| `ss -Htan state time-wait` | List TCP (Transmission Control Protocol) sockets in state TIME-WAIT. `-H` hides the header line. |
+| `ss -Htan state time-wait` | List TCP (Transmission Control Protocol) sockets in state TIME-WAIT. `-H` does not print the header line. |
 | `wc -l` | Count them. |
 
 **Sample output:** `200`
@@ -3185,8 +3249,8 @@ The client sent SYN (Synchronise) and waits for an answer. Many SYN-SENT sockets
 | State | Meaning | Usual cause when there are many |
 |-------|---------|----------------------------------|
 | `ESTAB` | Connection is open. | Normal. Compare with your baseline. |
-| `TIME-WAIT` | This side closed first; it waits 60 s. | Many short connections, no keep-alive. Usually harmless. |
-| `CLOSE-WAIT` | The peer closed; this application has not. | Application bug: missing `close()`. Leaks file descriptors. |
+| `TIME-WAIT` | This side closed first. It waits 60 s. | Many short connections, no keep-alive. Usually harmless. |
+| `CLOSE-WAIT` | The peer closed. This application has not closed yet. | Application bug: missing `close()`. Leaks file descriptors. |
 | `SYN-SENT` | SYN (Synchronise) sent, no answer yet. | Peer down, firewall drops packets, routing problem. |
 | `SYN-RECV` | SYN (Synchronise) received, waiting for the final ACK (Acknowledgement). | SYN (Synchronise) flood attack, or a slow client network. |
 | `FIN-WAIT-2` | This side closed, waiting for the peer to close. | The peer application does not close. |
@@ -3284,7 +3348,7 @@ ping -c 10 -q 10.10.0.2
 rtt min/avg/max/mdev = 31.208/41.905/52.330/6.114 ms
 ```
 
-The RTT (Round-Trip Time) went from 0.05 ms (milliseconds) to about 42 ms (milliseconds), with 6 ms (milliseconds) variation (`mdev`). `netem` on `veth-app` delays only one direction, so the delay appears once in the round trip. With only 10 packets, you may see 0% loss; send more packets to see the 2% loss.
+The RTT (Round-Trip Time) went from 0.05 ms (milliseconds) to about 42 ms (milliseconds), with 6 ms (milliseconds) variation (`mdev`). `netem` on `veth-app` delays only one direction, so the delay appears once in the round trip. With only 10 packets, you may see 0% loss. Send more packets to see the 2% loss.
 
 ---
 
@@ -3355,9 +3419,9 @@ TcpExtTCPTimeouts               3                  0.0
 | `TcpOutSegs` | Segments sent. |
 | `TcpRetransSegs` | Segments sent again. |
 | `TcpExtTCPLostRetransmit` | Retransmissions that were lost too. |
-| `TcpExtTCPTimeouts` | Retransmission timeouts. These are expensive: the sender waited a full RTO (here 252 ms (milliseconds)) before it sent again. |
+| `TcpExtTCPTimeouts` | Retransmission timeouts. These cost a lot of time: the sender waited a full RTO (here 252 ms (milliseconds)) before it sent again. |
 
-**Retransmission rate** = `TcpRetransSegs` / `TcpOutSegs` = 132 / 6890 = 1.9%. Above about 1%, users notice.
+**Retransmission rate** = `TcpRetransSegs` / `TcpOutSegs` = 132 / 6890 = 1.9%. Above about 1%, users see slow responses.
 
 **sar -n ETCP:**
 
@@ -3409,7 +3473,7 @@ Before a program can connect to a host name, it must look up the IP (Internet Pr
 
 - The VM (Virtual Machine) has internet access.
 - Time needed: 15 minutes.
-- **Your trainer may run Steps 3 to 6 as a demo**, because they change the main network interface of the VM (Virtual Machine).
+- **I may run Steps 3 to 6 as a demo**, because they change the main network interface of the VM (Virtual Machine).
 
 **Terms used in this lab**
 
@@ -3740,7 +3804,7 @@ cat > checkout.py <<'EOF'
 #!/usr/bin/env python3
 # checkout.py: 64 random catalog reads + 1 backend call per request; reports time per stage
 import http.server, socketserver, os, random, time, urllib.request
-CATALOG = '/home/trainee/linux-for-site-reliability-engineers-dec2026-malaysia/Day2/catalog.dat'
+CATALOG = os.path.expanduser('~/linux-for-site-reliability-engineers-dec2026-malaysia/Day2/catalog.dat')
 BACKEND = 'http://10.10.0.2:9090/item.bin'
 fd = os.open(CATALOG, os.O_RDONLY)
 blocks = os.fstat(fd).st_size // 4096
@@ -3789,7 +3853,7 @@ The script sends N requests and prints the average time of each stage and of the
 #### Step A5: Start the service, warm the cache and measure
 
 ```bash
-sudo systemd-run --unit=checkout -p User=trainee /home/trainee/linux-for-site-reliability-engineers-dec2026-malaysia/Day2/checkout.py
+sudo systemd-run --unit=checkout -p User=$USER $HOME/linux-for-site-reliability-engineers-dec2026-malaysia/Day2/checkout.py
 cat catalog.dat > /dev/null
 ./measure2.sh 30 | tee ~/linux-for-site-reliability-engineers-dec2026-malaysia/evidence/day2-healthy.txt
 ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/scripts/baseline.sh 120 &
@@ -3810,7 +3874,7 @@ requests=30 catalog_avg=1ms backend_avg=87ms total_avg=95ms
 
 The backend stage takes about 87 ms (milliseconds): two network round trips of about 42 ms (milliseconds) each (one to open the TCP (Transmission Control Protocol) connection, one for the request and answer). **Write these numbers down.**
 
-Now wait. The trainer will start the problem on your VM (Virtual Machine).
+Now wait. I will start the problem on your VM (Virtual Machine).
 
 ---
 
@@ -3927,8 +3991,8 @@ full avg10=61.30 avg60=58.84 avg300=35.10 total=220110302
 
     PID USER       RSS    VSZ     ELAPSED COMMAND
   10422 nobody   5803312 7334120     07:12 session-cache
-   1855 trainee  121004 4102230    03:17:40 gnome-shell
-  10210 trainee   12880  33012       28:02 checkout.py
+   1855 jegan  121004 4102230    03:17:40 gnome-shell
+  10210 jegan   12880  33012       28:02 checkout.py
 
 Average:     1080.11  9811.20  4120.00   1420.32  6012.00  41120.00  22310.00  8410.00     13.24
 

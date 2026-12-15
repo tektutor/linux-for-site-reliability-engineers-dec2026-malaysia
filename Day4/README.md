@@ -1,8 +1,17 @@
 # Day 4: Performance Profiling and Optimisation
 
-By the end of Day 4 you can count events with `perf stat`, find CPU (Central Processing Unit: the chip that runs program instructions) hotspots with `perf record`, `perf report` and `perf top`, read call graphs, fix missing symbols, and prove an optimisation with before and after numbers.
+At the end of Day 4 you can:
 
-About counters in the course VM (Virtual Machine: a computer that runs in software on a physical host): VirtualBox and UTM do not expose hardware counters, so `cycles`, `instructions` and cache events show `<not supported>`. Software events (`task-clock`, `cpu-clock`, `context-switches`, `page-faults`) work, and sampling with `-e cpu-clock` finds hotspots just as well. Where a lab needs hardware counters, the trainer runs it on a physical Linux machine and shares the output; that output is shown here as "physical host".
+- Count events with `perf stat`.
+- Find CPU (Central Processing Unit: the chip that runs program instructions) hotspots with `perf record`, `perf report` and `perf top`.
+- Read call graphs and fix missing symbols.
+- Prove an optimisation with before and after numbers.
+
+**About counters in the course VM (Virtual Machine: a computer that runs in software on a physical host):**
+
+- VirtualBox and UTM do not give hardware counters to the VM (Virtual Machine). So `cycles`, `instructions` and cache events show `<not supported>`.
+- Software events (`task-clock`, `cpu-clock`, `context-switches`, `page-faults`) work. Sampling with `-e cpu-clock` finds hotspots as well as `cycles` does.
+- Where a lab needs hardware counters, I run it on a physical Linux machine and share the output. That output is marked "physical host" in this README.
 
 On Apple Silicon (arm64) VMs (Virtual Machines), libc function names differ slightly (for example `__strlen_asimd` instead of `__strlen_avx2`). The method is the same.
 
@@ -47,7 +56,7 @@ Back to the [course README](../README.md).
 - The list below is the order of work for Day 4.
 - GitHub shows checkboxes in a README.md file, but you cannot click them here. A README is display only.
 - To track progress, use the [Day 4 agenda issue](https://github.com/tektutor/linux-for-site-reliability-engineers-dec2026-malaysia/issues). In a GitHub Issue the same checkboxes can be ticked, and GitHub shows the progress, for example "6 of 18 tasks".
-- Only people with write access to the repository can tick the boxes in that issue. The trainer ticks each item when the class finishes it.
+- Only people with write access to the repository can tick the boxes in that issue. I tick each item when the class finishes it.
 
 - [ ] Install the tools for Day 4
 - [ ] **Module 13: Linux Performance Counters**
@@ -77,6 +86,10 @@ Back to the [course README](../README.md).
   - [ ] Lab 16.3: Avoiding premature optimisation
   - [ ] Lab 16.4: Document the improvement
 - [ ] Day 4 Hands-on Investigation: Profiling a production service
+
+---
+
+> **Note:** I use my own Linux user, `jegan`, in the commands and sample outputs. Replace `jegan` with your own Linux user name wherever you see it. Commands that use `$USER` or `$HOME` already use your own user, so you do not need to change them.
 
 ---
 
@@ -121,7 +134,7 @@ done
 | `for c in ...; do ... done` | Repeat the commands for each tool name in the list. |
 | `printf '%-18s ' "$c"` | Print the tool name, padded to 18 characters, so the results line up. |
 | `command -v $c` | Prints the path of the tool if it is installed. Fails if it is not. |
-| `>/dev/null` | Hide the path. We only need to know if it worked. |
+| `>/dev/null` | Hide the path. You only need to know if it worked. |
 | `&& echo OK \|\| echo MISSING` | Print `OK` if the tool was found, otherwise `MISSING`. |
 
 **Sample output:**
@@ -173,7 +186,7 @@ Hardware counters (cycles, instructions, cache misses) do not work in VirtualBox
 - `perf` reads these counters through the kernel.
 
 - VirtualBox and UTM do not give the PMU (Performance Monitoring Unit) to the VM (Virtual Machine), so in your lab VM (Virtual Machine) `perf stat -e cycles` prints `<not supported>`.
-- The trainer shows these counters on a physical machine (Lab 13.3).
+- I show these counters on a physical machine (Lab 13.3).
 - On cloud VMs (Virtual Machines), larger instance types usually do give access to the PMU (Performance Monitoring Unit).
 
 #### Software counters
@@ -345,7 +358,7 @@ perf stat -e cycles,instructions -- sleep 1 2>&1 | grep -E 'cycles|instructions'
    <not supported>      instructions
 ```
 
-**Conclusion:** in the course VM (Virtual Machine), use software events. Sampling with `-e cpu-clock` finds hotspots as well as `cycles` does. Your trainer shows hardware counters on a physical machine (Lab 13.3).
+**Conclusion:** in the course VM (Virtual Machine), use software events. Sampling with `-e cpu-clock` finds hotspots as well as `cycles` does. I show hardware counters on a physical machine (Lab 13.3).
 
 ---
 
@@ -365,8 +378,8 @@ You will use `perf stat` with software counters to describe how two programs use
 |------|---------|
 | `task-clock` | CPU (Central Processing Unit) time used by the program, in milliseconds. |
 | CPU (Central Processing Unit) migration | The scheduler moves a task from one CPU (Central Processing Unit) to another. |
-| Minor page fault | The program touches a page for the first time; the kernel gives it RAM (Random Access Memory). No disk read. Cheap. |
-| Major page fault | The page must be read from disk. Expensive. |
+| Minor page fault | The program uses a page for the first time. The kernel gives it RAM (Random Access Memory). No disk read. Fast. |
+| Major page fault | The page must be read from disk. Slow. |
 
 ---
 
@@ -454,7 +467,7 @@ perf stat -e task-clock,context-switches,cpu-migrations,page-faults -- dd if=/de
 
 Hardware counters show **how well** the CPU (Central Processing Unit) runs a program. The most useful number is **IPC**: instructions per cycle.
 
-**The trainer runs this lab on a physical machine and shares the output**, because the course VM (Virtual Machine) has no hardware counters. If you use VMware Workstation Pro (Setup Guide Appendix B), you can run it yourself.
+**I run this lab on a physical machine and share the output**, because the course VM (Virtual Machine) has no hardware counters. If you use VMware Workstation Pro (Setup Guide Appendix B), you can run it yourself.
 
 #### Before you begin
 
@@ -603,7 +616,7 @@ col sum=587202560
 
 #### Step 3: Read the cache counters (physical host)
 
-The trainer runs this on a physical machine:
+I run this on a physical machine:
 
 ```text
  perf stat -e cycles,instructions,L1-dcache-loads,L1-dcache-load-misses,LLC-loads,LLC-load-misses -- ./matrix row
@@ -658,7 +671,7 @@ The trainer runs this on a physical machine:
 
 #### perf stat
 
-- `perf stat` runs a command (or watches a PID (Process ID: the number the kernel gives to each process) or the whole system) and prints counter totals: task-clock, context switches, page faults, and on real hardware, cycles, instructions and IPC (Instructions Per Cycle).
+- `perf stat` runs a command, or watches a PID (Process ID: the number the kernel gives to each process) or the whole system. It prints counter totals: task-clock, context switches and page faults. On real hardware it also prints cycles, instructions and IPC (Instructions Per Cycle).
 - Use it first, to see what **kind** of problem you have, before you look for **where** it is.
 
 ```bash
@@ -698,7 +711,7 @@ perf stat -r 5 ./pricing
 #### perf top
 
 - `perf top` shows a live, updating list of the hottest functions on the whole system, like `top` but for functions.
-- Use it to get a quick first view on a busy server.
+- Use it for a first look at a busy server.
 - For evidence that you can save and compare, use `perf record` and `perf report`.
 
 ---
@@ -711,7 +724,7 @@ perf stat -r 5 ./pricing
 | `perf stat -r N`                 | Runs a program N times and reports the mean and the variation        | You need a timing you can trust and compare                   |
 | `perf record -g`                 | Samples the call stack many times per second into a `perf.data` file | You want to find where a program spends its CPU (Central Processing Unit) time          |
 | `perf report`                    | Reads `perf.data` and ranks functions by sampled time                | You analyse a recorded profile                                |
-| `perf top`                       | Live sampling view of the whole system or one process                | You want a quick look at hotspots now, without saving         |
+| `perf top`                       | Live sampling view of the whole system or one process                | You want to see the hotspots now, without saving         |
 
 ### Lab 14.0: Build the pricing program
 
@@ -930,7 +943,7 @@ ls -lh pricing.data
 
 | Part | Meaning |
 |------|---------|
-| `-e cpu-clock` | Take samples on a timer. On a physical host, the default is the hardware event `cycles`; in the VM (Virtual Machine), use `cpu-clock`. |
+| `-e cpu-clock` | Take samples on a timer. On a physical host, the default is the hardware event `cycles`. In the VM (Virtual Machine), use `cpu-clock`. |
 | `-F 999` | 999 samples per second per CPU (Central Processing Unit). An odd number avoids sampling in step with things that repeat at round intervals. |
 | `-g` | Record the call stack of each sample. |
 | `-o pricing.data` | Save the samples in this file. |
@@ -940,7 +953,7 @@ ls -lh pricing.data
 ```text
 [ perf record: Woken up 1 times to write data ]
 [ perf record: Captured and wrote 0.912 MB pricing.data (2911 samples) ]
--rw------- 1 trainee trainee 935K Dec 10 10:12 pricing.data
+-rw------- 1 jegan jegan 935K Dec 10 10:12 pricing.data
 ```
 
 **How to read the output:** 2,911 samples in 2.9 seconds: one sample about every 1 ms (milliseconds). You will read this file in Lab 14.3.
@@ -1159,8 +1172,8 @@ In Terminal 1, press `Ctrl+C` to stop the loop.
 
 | View | Shows | Use |
 |------|-------|-----|
-| `Self` | Time in the function's own code. | Where the CPU (Central Processing Unit) instructions really run. |
-| `Children` | Time in the function and everything it calls. | Which high-level operation is expensive. |
+| `Self` | Time in the function's own code. | Where the CPU (Central Processing Unit) instructions run. |
+| `Children` | Time in the function and everything it calls. | Which high-level operation uses the most CPU (Central Processing Unit) time. |
 
 - A **flame graph** draws all sampled stacks in one picture.
 - Each box is a function.
@@ -1206,7 +1219,7 @@ perf diff old.data new.data
 
 #### What you will learn
 
-A function can be expensive in two ways:
+A function can use a lot of CPU (Central Processing Unit) time in two ways:
 
 | Term | Meaning |
 |------|---------|
@@ -1258,13 +1271,13 @@ The first column is **children**, the second is **self**.
 |----------|----------|------|---------|
 | `main` | 99.7% | 0% | It does nothing itself. It only calls other functions. |
 | `find_product` | 71.2% | 71.2% | All its time is in its own code. |
-| `build_label` | 25.9% | 3.3% | Its own code is cheap, but the functions it calls (`strlen`, `snprintf`) are expensive. |
+| `build_label` | 25.9% | 3.3% | Its own code uses little CPU (Central Processing Unit) time, but the functions it calls (`strlen`, `snprintf`) use a lot. |
 
 **Important:** if you sort by self time only, `build_label` looks small (3.3%). But it is the **second target**: 26% of the time is under it.
 
 **Method:**
 
-1. Start from the top of the **children** view to find the expensive branch.
+1. Start from the top of the **children** view to find the branch that uses the most CPU (Central Processing Unit) time.
 2. Use the **self** view to find the exact function that uses the time.
 
 ---
@@ -1371,7 +1384,7 @@ perf buildid-list -i pricing.data | head -3
 **Sample output:**
 
 ```text
-4a1f0c6d2e9b8a31f05c7d2e1b9a4f60c3d8e2a7 /home/trainee/linux-for-site-reliability-engineers-dec2026-malaysia/Day4/pricing
+4a1f0c6d2e9b8a31f05c7d2e1b9a4f60c3d8e2a7 /home/jegan/linux-for-site-reliability-engineers-dec2026-malaysia/Day4/pricing
 f2c9b1e07a5d3c48e1f69b20a7d4c8e3b15f0a92 /usr/lib/x86_64-linux-gnu/libc.so.6
 6b10e2f4c8a19d73e05b2f6a1c9d8e4b7a3f2c10 [kernel.kallsyms]
 ```
@@ -1415,7 +1428,7 @@ https://debuginfod.ubuntu.com
 
 #### What you will learn
 
-`perf annotate` shows the **source lines and machine instructions** inside one function, with the share of samples on each. In this lab you will find exactly where `find_product` spends its time.
+`perf annotate` shows the **source lines and machine instructions** inside one function, with the share of samples on each. In this lab you will find where `find_product` spends its time.
 
 #### Before you begin
 
@@ -1427,7 +1440,7 @@ https://debuginfod.ubuntu.com
 | Term | Meaning |
 |------|---------|
 | Disassembly | The machine instructions of a function, shown as text. |
-| Skid | In sampling, the sample is often recorded on the instruction **after** the expensive one. |
+| Skid | In sampling, the sample is often recorded on the instruction **after** the slow one. |
 | Linear search | Checking every item one by one until the right one is found. |
 | Binary search | Searching a sorted list by halving the range each time. Much faster for large lists. |
 
@@ -1478,13 +1491,13 @@ perf annotate -i pricing.data --stdio -s find_product 2>/dev/null | grep -vE '^\
 **What it shows:**
 
 - 99.5% of the samples are in a loop of 4 instructions (addresses `1290` to `129f`).
-- `cmp %edi,(%rax)`: compare one product ID with the ID we look for.
+- `cmp %edi,(%rax)`: compare one product ID with the ID that the program looks for.
 - `add $0x28,%rax`: move 40 bytes (`0x28`, the size of `struct product`) to the next product.
 - This is a **linear search**: on average it checks 100,000 products for each lookup.
 
 **Conclusion:** the cost is not one slow instruction. It is **how many times the loop runs**. The fix is a better algorithm: a sorted array with binary search, or a hash table.
 
-**Note on skid:** the sample is often recorded on the instruction after the expensive one. Read the **hot area**, not one exact line.
+**Note on skid:** the sample is often recorded on the instruction after the slow one. Read the **hot area**, not one exact line.
 
 ---
 
@@ -1652,7 +1665,7 @@ firefox pricing.svg &
 | **X axis** is sorted alphabetically. | It is **not** time. Left and right mean nothing. |
 | Colours have no meaning. | |
 
-**Look for the widest boxes near the top.** That is where the CPU (Central Processing Unit) really runs. In this profile: `find_product`, then `__strlen_avx2` above `build_label`.
+**Look for the widest boxes near the top.** That is where the CPU (Central Processing Unit) spends its time. In this profile: `find_product`, then `__strlen_avx2` above `build_label`.
 
 Click a box to zoom in. Click the bottom box to zoom out.
 
@@ -1696,7 +1709,7 @@ overall speed-up = 1 / ( (1 - p) + p / s )
 
 - Run each test several times. `perf stat -r 10` gives the average and the variation.
 - Warm up first if the real system runs warm (page cache, JIT (Just-In-Time: compiling code to machine code while the program runs) compilers).
-- Measure what users feel: response time or job duration, not only CPU (Central Processing Unit) percentage.
+- Measure what users see: response time or job duration, not only CPU (Central Processing Unit) percentage.
 - Treat a difference smaller than the run-to-run variation as no difference.
 
 | Measurement | Before | After | Change |
@@ -1734,7 +1747,7 @@ overall speed-up = 1 / ( (1 - p) + p / s )
 | `perf stat -r 10`                    | Repeated runs with mean and variation                 | You need before and after timings that hold up to questions             |
 | `md5sum`                             | Checksum of a program's output                        | You check that the faster version still gives the same answer           |
 | `perf record`, `perf report`         | Sampling profile                                      | You look for the next hotspot after a fix                               |
-| Amdahl's law (a formula, not a tool) | The best overall speed-up from making one part faster | You decide whether an optimisation is worth the effort before you start |
+| Amdahl's law (a formula, not a tool) | The best overall speed-up from making one part faster | You decide whether an optimisation is useful before you start |
 
 ### Lab 16.1: Measure before and after properly
 
@@ -1975,7 +1988,7 @@ Your task: find the CPU (Central Processing Unit) hotspot **on the running servi
 ### What you will learn
 
 - Profile a running service with `perf top` and `perf record -p`.
-- Use the children view and the call graph to find **who calls** the expensive library functions.
+- Use the children view and the call graph to find **who calls** the slow library functions.
 - Test a fix, measure the gain, and profile again to decide when to stop.
 
 ### Before you begin
@@ -2063,7 +2076,7 @@ EOF
 ```bash
 gcc -O2 -g -fno-omit-frame-pointer -o logsvc logsvc.c
 gcc -O2 -g -fno-omit-frame-pointer -DFIXED -o logsvc-fixed logsvc.c
-sudo systemd-run --unit=logsvc -p User=trainee /home/trainee/linux-for-site-reliability-engineers-dec2026-malaysia/Day4/logsvc
+sudo systemd-run --unit=logsvc -p User=$USER $HOME/linux-for-site-reliability-engineers-dec2026-malaysia/Day4/logsvc
 ```
 
 The service now runs as `logsvc.service`.
@@ -2136,7 +2149,7 @@ Press `q` to quit.
 
 ```bash
 sudo perf record -e cpu-clock -F 999 -g -p $P -o ~/linux-for-site-reliability-engineers-dec2026-malaysia/evidence/day4-before.data -- sleep 20
-sudo chown trainee ~/linux-for-site-reliability-engineers-dec2026-malaysia/evidence/day4-before.data
+sudo chown $USER ~/linux-for-site-reliability-engineers-dec2026-malaysia/evidence/day4-before.data
 perf report -i ~/linux-for-site-reliability-engineers-dec2026-malaysia/evidence/day4-before.data --stdio --children --sort sym 2>/dev/null | grep -E '^ +[0-9]' | head -9
 ```
 
@@ -2144,7 +2157,7 @@ perf report -i ~/linux-for-site-reliability-engineers-dec2026-malaysia/evidence/
 |------|---------|
 | `-p $P` | Attach to the running service. It does not stop. |
 | `-- sleep 20` | Record for 20 seconds. |
-| `chown trainee` | `perf record` ran as root, so the file belongs to root. Give it to `trainee`, so you can read it without `sudo`. |
+| `chown $USER` | `perf record` ran as root, so the file belongs to root. Give it to your user (`$USER`), so you can read it without `sudo`. |
 
 **Sample output:**
 
@@ -2166,7 +2179,7 @@ perf report -i ~/linux-for-site-reliability-engineers-dec2026-malaysia/evidence/
 |----------|----------|---------|
 | `parse_line` | 86% | Almost all the work is under this function. |
 | `regcomp` | 78% | **Compiling** the regex. |
-| `regexec` | 6.7% | **Matching** the line. This is the real work, and it is cheap. |
+| `regexec` | 6.7% | **Matching** the line. This is the real work, and it is fast. |
 | `malloc` | 31% | Most of it is under `regcomp`. |
 | `make_line` | 9.4% | The simulated input. Out of scope. |
 
@@ -2212,7 +2225,7 @@ For every line, the service **compiles** the regex, uses it once, and frees it. 
 
 ```bash
 sudo systemctl stop logsvc
-sudo systemd-run --unit=logsvc -p User=trainee /home/trainee/linux-for-site-reliability-engineers-dec2026-malaysia/Day4/logsvc-fixed
+sudo systemd-run --unit=logsvc -p User=$USER $HOME/linux-for-site-reliability-engineers-dec2026-malaysia/Day4/logsvc-fixed
 sleep 20; journalctl -u logsvc -n 3 --no-pager -o cat | tee ~/linux-for-site-reliability-engineers-dec2026-malaysia/evidence/day4-after.txt
 P=$(systemctl show -p MainPID --value logsvc)
 sudo perf stat -e task-clock -p $P -- sleep 10 2>&1 | grep -E 'task-clock|elapsed'
@@ -2241,7 +2254,7 @@ lines/s=1160233 p99_latency_ms=494
 
 ```bash
 sudo perf record -e cpu-clock -F 999 -g -p $P -o ~/linux-for-site-reliability-engineers-dec2026-malaysia/evidence/day4-after.data -- sleep 10
-sudo chown trainee ~/linux-for-site-reliability-engineers-dec2026-malaysia/evidence/day4-after.data
+sudo chown $USER ~/linux-for-site-reliability-engineers-dec2026-malaysia/evidence/day4-after.data
 perf report -i ~/linux-for-site-reliability-engineers-dec2026-malaysia/evidence/day4-after.data --stdio --children --sort sym 2>/dev/null | grep -E '^ +[0-9]' | sed -n '3,7p'
 ```
 
@@ -2261,11 +2274,11 @@ perf report -i ~/linux-for-site-reliability-engineers-dec2026-malaysia/evidence/
 
 | Item | Finding |
 |------|---------|
-| Symptom | 68,000 lines/s at 100% of one CPU (Central Processing Unit); peak need 400,000 lines/s. |
+| Symptom | 68,000 lines/s at 100% of one CPU (Central Processing Unit). The peak need is 400,000 lines/s. |
 | Hotspot | `regcomp` called inside `parse_line` for every line: 78% of CPU (children), plus its `malloc`/`free`. |
 | Evidence | `day4-before.data` (children view and `_int_malloc` call graph), `day4-before.txt`. |
 | Change | Compile the regex once at start-up (`logsvc-fixed`). |
-| Result | 1,160,000 lines/s, 17 times more; 0.86 us (microseconds) CPU (Central Processing Unit) per line instead of 14.7 us (microseconds); same output. |
+| Result | 1,160,000 lines/s, 17 times more. 0.86 us (microseconds) CPU (Central Processing Unit) per line instead of 14.7 us (microseconds). Same output. |
 | Evidence after | `day4-after.txt`, `day4-after.data`. |
 | Next step | None needed for the target. Optional: replace the regex with `strstr` + `strtoul` for a further gain. |
 

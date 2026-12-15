@@ -26,7 +26,7 @@ VirtualBox users can also restore the `lab-ready` snapshot from the Setup Guide,
 | `perf` shows `<not supported>` for cycles or instructions                    | Expected in VirtualBox and UTM. Use `-e cpu-clock` and software events                                       |
 | `perf report` shows hex addresses                                            | Binary stripped or no debug info. Rebuild with `-g`, or check `DEBUGINFOD_URLS` (Lab 15.2)                   |
 | `perf record` call stacks stop early                                         | Program built without frame pointers. Rebuild with `-fno-omit-frame-pointer`, or use `--call-graph dwarf`    |
-| `Permission denied` on `perf` as trainee                                     | Check `cat /proc/sys/kernel/perf_event_paranoid` is 1 (Setup Guide 14.2)                                     |
+| `Permission denied` on `perf` as jegan                                     | Check `cat /proc/sys/kernel/perf_event_paranoid` is 1 (Setup Guide 14.2)                                     |
 | `/sys/kernel/tracing` is empty                                               | `sudo mount -t tracefs nodev /sys/kernel/tracing`                                                            |
 | `echo ... > trace_marker: Permission denied`                                 | You are not root. Use `sudo -s` or run the program with `sudo`                                               |
 | Trace output lost events (`entries-written` larger than `entries-in-buffer`) | Increase buffer: `trace-cmd record -b 20000 ...`, or filter more events                                      |
@@ -34,7 +34,7 @@ VirtualBox users can also restore the `lab-ready` snapshot from the Setup Guide,
 | bpftrace uprobe: "Could not resolve symbol"                                  | Use the absolute path of the binary, built with symbols                                                      |
 | `tc: RTNETLINK answers: File exists`                                         | A qdisc is already there. Use `tc qdisc replace ...` or delete first                                         |
 | `Module sch_netem not found`                                                 | `sudo apt install -y "linux-modules-extra-$(uname -r)"`                                                      |
-| Terminal or desktop killed during memory labs                                | systemd-oomd acted. Run memory loads with `systemd-run` as shown; check `journalctl -u systemd-oomd`         |
+| Terminal or desktop killed during memory labs                                | systemd-oomd acted. Run memory loads with `systemd-run` as shown. Check `journalctl -u systemd-oomd`         |
 | `swapon --show` empty after Lab 5.4                                          | `sudo swapon -a`                                                                                             |
-| `docker: permission denied`                                                  | Log out and in again after `usermod -aG docker trainee` (Setup Guide Group 7)                                |
+| `docker: permission denied`                                                  | Log out and in again after `usermod -aG docker jegan` (Setup Guide Group 7)                                |
 | Numbers jump or timings look wrong                                           | The laptop slept, or steal time is high. Check `mpstat` %steal, close other laptop apps, keep the charger in |

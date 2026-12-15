@@ -14,17 +14,26 @@ Each day has one folder with one `README.md`. That README has all the modules an
 
 ## How to use these labs
 
-These labs give you one lab per module and one hands-on investigation per day, 20 modules over 5 days. Every lab follows the same pattern: what you will learn, what you need before you begin, the terms used, then numbered steps. Each step gives the command to type, what the command does, a sample of the output, and how to read that output. Each module opens with a theory section that explains the topics of the module in simple terms, then a table of the tools it uses (what each tool is and when to use it), then the labs.
+The course has 20 modules over 5 days. Each module has labs, and each day ends with a hands-on investigation.
 
-All output in these labs is **sample output**. It matches what the tools print on the course VM: Ubuntu Desktop 26.04 LTS, kernel 7.0, 4 vCPU, 8 GB RAM, user `trainee`, hostname `sre-lab`, timezone Asia/Kuala_Lumpur (+08). Your numbers, PIDs, device names and timestamps will differ. Read the shape of the output and the relationships between columns, not the exact values.
+Each module starts with:
+
+- A theory section in simple terms.
+- A table of the tools in the module: what each tool is and when to use it.
+
+Each lab has the same parts: what you will learn, what you need before you begin, the terms used, and numbered steps. In each step you get the command to type, what the command does, a sample of the output, and how to read the output.
+
+All output in these labs is **sample output**. It matches what the tools print on the course VM: Ubuntu Desktop 26.04 LTS, kernel 7.0, 4 vCPU, 8 GB RAM, user `jegan`, hostname `sre-lab`, timezone Asia/Kuala_Lumpur (+08). Your numbers, PIDs, device names and timestamps will differ. Look at the columns and how they relate to each other, not at the exact values.
 
 Conventions:
 
-- `trainee@sre-lab:~$` or plain commands run as user `trainee`. Commands that start with `sudo` need your password.
+- `jegan@sre-lab:~$` or plain commands run as user `jegan`. Commands that start with `sudo` need your password.
+
+- `jegan` is my Linux user. Replace `jegan` with your own Linux user name wherever you see it. Commands that use `$USER` or `$HOME` already use your own user, so you do not need to change them.
 
 - Lines starting with `##` inside a code block are comments, not commands.
 
-- The faults for the hands-on investigations are injected by the trainer. Those steps are not in this repository, so the cause is not visible to you in advance.
+- I inject the faults for the hands-on investigations. Those steps are not in this repository, so you cannot see the cause in advance.
 
 - Stop every load generator at the end of each lab. The cleanup command is always given.
 
@@ -122,7 +131,7 @@ Every lab works on arm64. Three things look different:
 
 ## Hardware performance counters
 
-VirtualBox and UTM do not pass CPU hardware counters to the VM. `perf stat -e cycles,instructions` prints `<not supported>`. Module 13 uses software counters in your VM and trainer-supplied output from a physical machine for cycles, instructions and cache misses. Trainees with VMware Workstation Pro (Setup Guide Appendix B) see real counters.
+VirtualBox and UTM do not pass CPU hardware counters to the VM. `perf stat -e cycles,instructions` prints `<not supported>`. In Module 13 you use software counters in your VM. For cycles, instructions and cache misses, I share the output from a physical machine. If you use VMware Workstation Pro (Setup Guide Appendix B), you see real counters.
 
 ## Suggested daily timing
 
@@ -133,7 +142,7 @@ VirtualBox and UTM do not pass CPU hardware counters to the VM. `perf stat -e cy
 | Hands-on investigation     | 75 to 90 minutes, last block of the day |
 | Investigation debrief      | 15 minutes                              |
 
-Two terminals help in most labs: one to run the load or the fault, one to observe. Open a second SSH session from your laptop (`ssh -p 2222 trainee@127.0.0.1` on VirtualBox) or a second tab in the VM Terminal (Ctrl + Shift + T).
+Two terminals help in most labs: one to run the load or the fault, one to observe. Open a second SSH session from your laptop (`ssh -p 2222 jegan@127.0.0.1` on VirtualBox) or a second tab in the VM Terminal (Ctrl + Shift + T).
 
 ## Reset and troubleshooting
 

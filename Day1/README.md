@@ -1,6 +1,10 @@
 # Day 1: Linux Performance Fundamentals and Production Investigation
 
-By the end of Day 1 you can tell CPU (Central Processing Unit: the chip that runs program instructions) utilisation, CPU (Central Processing Unit) saturation and scheduling delay apart, using `ps`, `top`, `htop`, `pidstat`, `vmstat`, `mpstat` and `sar`, and you have a written baseline of a healthy VM (Virtual Machine: a computer that runs in software on a physical host) to compare against for the rest of the week.
+At the end of Day 1 you can:
+
+- Tell CPU (Central Processing Unit: the chip that runs program instructions) utilisation, CPU (Central Processing Unit) saturation and scheduling delay apart.
+- Use `ps`, `top`, `htop`, `pidstat`, `vmstat`, `mpstat` and `sar`.
+- Write a baseline of a healthy VM (Virtual Machine: a computer that runs in software on a physical host). You compare against this baseline for the rest of the week.
 
 Back to the [course README](../README.md).
 
@@ -43,7 +47,7 @@ Back to the [course README](../README.md).
 - The list below is the order of work for Day 1.
 - GitHub shows checkboxes in a README.md file, but you cannot click them here. A README is display only.
 - To track progress, use the [Day 1 agenda issue](https://github.com/tektutor/linux-for-site-reliability-engineers-dec2026-malaysia/issues). In a GitHub Issue the same checkboxes can be ticked, and GitHub shows the progress, for example "6 of 18 tasks".
-- Only people with write access to the repository can tick the boxes in that issue. The trainer ticks each item when the class finishes it.
+- Only people with write access to the repository can tick the boxes in that issue. I tick each item when the class finishes it.
 
 - [ ] Install the tools for Day 1
 - [ ] **Module 1: Linux Site Reliability Engineering**
@@ -76,6 +80,10 @@ Back to the [course README](../README.md).
 
 ---
 
+> **Note:** I use my own Linux user, `jegan`, in the commands and sample outputs. Replace `jegan` with your own Linux user name wherever you see it. Commands that use `$USER` or `$HOME` already use your own user, so you do not need to change them.
+
+---
+
 ## Install the tools for Day 1
 
 Day 1 uses process and CPU (Central Processing Unit) monitoring tools, a load generator, and a few general tools for the investigation.
@@ -102,7 +110,7 @@ sudo apt install -y strace curl python3 git
 | `lsof` | `lsof`, lists open files of processes. |
 | `stress-ng` | Creates CPU (Central Processing Unit), memory and I/O (Input/Output: reading data from, or writing data to, a disk or the network) load on purpose. |
 | `fio` | Creates disk I/O (Input/Output) load (Lab 4.4). |
-| `sysbench` | A second load generator, used by the trainer for demos. |
+| `sysbench` | A second load generator. I use it for demos. |
 | `strace` | Shows the system calls of a process (Lab 2.2). |
 | `curl` | Sends HTTP (Hypertext Transfer Protocol: the protocol of web requests) requests (Day 1 investigation). |
 | `python3` | Runs the small Python services in the labs. Ubuntu installs it by default. |
@@ -121,7 +129,7 @@ done
 | `for c in ...; do ... done` | Repeat the commands for each tool name in the list. |
 | `printf '%-18s ' "$c"` | Print the tool name, padded to 18 characters, so the results line up. |
 | `command -v $c` | Prints the path of the tool if it is installed. Fails if it is not. |
-| `>/dev/null` | Hide the path. We only need to know if it worked. |
+| `>/dev/null` | Hide the path. You only need to know if it worked. |
 | `&& echo OK \|\| echo MISSING` | Print `OK` if the tool was found, otherwise `MISSING`. |
 
 **Sample output:**
@@ -171,7 +179,7 @@ The first history data appears after about 10 minutes.
 - Most production servers run Linux.
 - Cloud virtual machines on AWS (Amazon Web Services: the Amazon cloud platform), Azure and Google Cloud, Kubernetes nodes, database servers, network appliances and many embedded devices all run the Linux kernel.
 - A container is not a small virtual machine: every container on a host uses the same Linux kernel as the host.
-- So when an application in production is slow, the evidence you need is almost always in Linux: in its processes, its memory, its disks, its network and its kernel counters.
+- So when an application in production is slow, the evidence is almost always in Linux: in the processes, memory, disks, network and kernel counters.
 
 #### Responsibilities of Linux SRE and operations teams
 
@@ -211,7 +219,7 @@ Three terms you will hear often:
 | SLA (Service Level Agreement) | A contract with customers, with penalties if it is missed. It is set lower than the SLO (Service Level Objective). | SLA 99.5%, internal SLO (Service Level Objective) 99.9%, so the team acts long before it owes the customer money. |
 | Toil | Manual, repeated work that a script could do, and that grows with the service. | Restarting a stuck worker by hand every Monday. Google limits toil to 50% of an SRE's time. |
 | Blameless postmortem | A written review after an incident that looks for causes in the system and the process, not a person to blame. | The incident report you write in the Day 5 capstone. |
-| Symptom-based alerting | Alert a person for what users feel (errors, slow responses), not for every possible cause. | Alert when the error budget is used up too fast, not when one CPU (Central Processing Unit) reaches 90%. |
+| Symptom-based alerting | Alert a person for what users see (errors, slow responses), not for every possible cause. | Alert when the error budget is used up too fast, not when one CPU (Central Processing Unit) reaches 90%. |
 
 How to calculate the allowed outage:
 
@@ -272,7 +280,7 @@ How much full outage each SLO (Service Level Objective) allows in 30 days:
 | View of failure | Reduce it with small, frequent, automated changes | Expect it, budget for it, and spend the budget on change |
 
 - The two support each other.
-- A team that deploys 20 times a day still needs someone to decide how reliable the service must be, and to find out why it was slow last night.
+- A team that deploys 20 times a day still needs someone to decide how reliable the service must be. The team also needs someone to find out why it was slow last night.
 - A team with strict SLOs (Service Level Objectives) still needs fast, automated delivery to ship fixes.
 - Many job adverts use "DevOps Engineer" as a job title, although DevOps describes a culture.
 - Read the responsibilities in a job description, not only the title.
@@ -397,10 +405,10 @@ Budget utilised (%) = bad minutes used / allowed bad minutes x 100
 |------|---------------|--------------------|---------------|---------------------------|
 | System Administrator | Individual servers | Install and configure servers, manage users and permissions, patch, back up, fix problems by hand | Shell, cron, configuration files, ssh | SRE (Site Reliability Engineering) looks after a **service** (many servers) against an SLO (Service Level Objective), and automates repeated fixes instead of doing them by hand. |
 | Linux Engineer | The operating system layer | Build OS images, tune the kernel and system settings, troubleshoot Linux problems | Linux tools, systemd, package managers, Ansible | Same Linux skills. SRE (Site Reliability Engineering) adds service targets (SLOs), on-call and incident ownership. |
-| Infrastructure Engineer | Compute, network, storage, data centre or cloud accounts | Build servers, VMs (Virtual Machines), networks, load balancers, DNS (Domain Name System: the service that turns host names into IP addresses), storage and backups; capacity and patching | VMware or KVM (Kernel-based Virtual Machine: the virtualisation feature built into Linux), AWS (Amazon Web Services), Azure or GCP (Google Cloud Platform: the Google cloud platform), Terraform, Ansible | Infrastructure is measured by uptime of components. SRE (Site Reliability Engineering) is measured by what users of the service experience. |
+| Infrastructure Engineer | Compute, network, storage, data centre or cloud accounts | Build servers, VMs (Virtual Machines), networks, load balancers, DNS (Domain Name System: the service that turns host names into IP addresses), storage and backups. Plan capacity and patching | VMware or KVM (Kernel-based Virtual Machine: the virtualisation feature built into Linux), AWS (Amazon Web Services), Azure or GCP (Google Cloud Platform: the Google cloud platform), Terraform, Ansible | Infrastructure is measured by uptime of components. SRE (Site Reliability Engineering) is measured by what users of the service experience. |
 | Cloud Engineer | Cloud resources and architecture | Design and run cloud networks, compute, managed services, access control and cost | AWS (Amazon Web Services), Azure or GCP (Google Cloud Platform) consoles and CLIs, Terraform, CloudWatch or Azure Monitor | SRE (Site Reliability Engineering) uses the cloud as a platform and focuses on the reliability and performance of what runs on it. |
 | DevOps Engineer | The path from code commit to production | Build CI/CD (Continuous Integration and Continuous Delivery) pipelines, write infrastructure as code, automate environments and releases | GitHub Actions, GitLab CI or Jenkins, Terraform, Ansible, Docker | DevOps engineers make change fast and safe. SRE (Site Reliability Engineering) decides how much risk is allowed (error budget) and handles what happens in production. |
-| Platform Engineer | An internal platform that developers use | Build self-service tools to deploy, create environments and databases; run Kubernetes clusters; make logs and metrics work by default | Kubernetes, Argo CD, Backstage, Crossplane, Terraform modules | The platform team builds the platform as a product. SRE (Site Reliability Engineering) uses it, and sets reliability goals for the services on it. |
+| Platform Engineer | An internal platform that developers use | Build self-service tools to deploy, create environments and databases. Run Kubernetes clusters. Make logs and metrics work by default | Kubernetes, Argo CD, Backstage, Crossplane, Terraform modules | The platform team builds the platform as a product. SRE (Site Reliability Engineering) uses it, and sets reliability goals for the services on it. |
 | Network Engineer | Routers, switches, firewalls, load balancers, WAN (Wide Area Network: a network that connects distant sites) links | Configure and monitor the network, fix connectivity, plan bandwidth | Router and switch CLIs, SNMP (Simple Network Management Protocol: a protocol for reading counters from network devices) monitoring, Wireshark, tcpdump | SRE (Site Reliability Engineering) looks at the network from the host and the application: retransmissions, latency, DNS (Domain Name System) delays (Module 8). |
 | Database Administrator (DBA) | Databases | Install, tune, back up and restore databases, manage schemas and access, fix slow queries | SQL (Structured Query Language: the language used to query databases) clients, database monitoring, backup tools | SRE (Site Reliability Engineering) treats the database as one part of the service, and investigates the host resources (CPU, memory, disk latency) under it. |
 | Production / Application Support Engineer, NOC (Network Operations Centre), L1 and L2 support (Level 1 first response, Level 2 deeper troubleshooting) | Day-to-day operation and first response | Watch dashboards and alerts, follow runbooks, restart services, escalate to other teams | Monitoring consoles, ticket systems, runbooks | Support follows the runbook and escalates. SRE (Site Reliability Engineering) writes the runbooks, finds root causes, and removes the cause so the alert does not return. |
@@ -463,7 +471,7 @@ Example chain:
 In this course you use the same seven steps for every problem:
 
 1. **Observe the system symptoms.** What is slow or failing, since when, for whom?
-2. **Establish a performance baseline.** What do the numbers look like when the system is healthy?
+2. **Establish a performance baseline.** What are the normal numbers when the system is healthy?
 3. **Isolate the affected subsystem.** CPU (Central Processing Unit), memory, storage, network or the application itself?
 4. **Collect supporting evidence.** Save command outputs with timestamps.
 5. **Validate the suspected root cause.** Prove it with an experiment: remove the cause and see the symptom go away.
@@ -595,7 +603,7 @@ A load number means nothing until you compare it with the number of CPUs (Centra
 | Machine | Logical CPUs (Central Processing Units) | 1-minute load | Load / CPUs (Central Processing Units) | Meaning |
 |---------|--------------|---------------|-------------|---------|
 | Lab VM (Virtual Machine) | 4 | 0.46 | 0.46 / 4 = about 11% | The CPUs (Central Processing Units) are mostly free. |
-| Trainer laptop | 24 | 0.46 | 0.46 / 24 = about 1.9% | The CPUs (Central Processing Units) are almost completely free. |
+| My laptop | 24 | 0.46 | 0.46 / 24 = about 1.9% | The CPUs (Central Processing Units) are almost completely free. |
 | Lab VM (Virtual Machine), busy | 4 | 6.00 | 6.00 / 4 = 150% | 4 tasks run, and about 2 more wait all the time. |
 
 Use this table to judge the result:
@@ -651,7 +659,7 @@ Core(s) per socket:                   4
 Socket(s):                            1
 ```
 
-**Sample output (the trainer laptop, Intel Core i9-12950HX):**
+**Sample output (my laptop, Intel Core i9-12950HX):**
 
 ```text
 CPU(s):                               24
@@ -1334,7 +1342,7 @@ Use the tools from Lab 1.1. Examples of evidence:
 
 #### Step 4: Compare with another pair
 
-Compare your table with the pair next to you. Discuss each statement where your answers are different. The trainer will then go through the answers with the class.
+Compare your table with the pair next to you. Discuss each statement where your answers are different. Then I go through the answers with the class.
 
 #### Summary
 
@@ -1599,7 +1607,7 @@ ps -o pid,ppid,stat,ni,pri,wchan:20,comm -u jegan | grep -E 'STAT|stress|sleep|p
 | `wchan:20` | Wait channel: the kernel function where the process sleeps. 20 characters wide. |
 | `comm` | Command name. |
 | `-u jegan` | Only processes owned by `jegan`. |
-| `grep -E 'STAT\|stress\|...'` | Keep the header line (`STAT`) and the lines for our test processes. |
+| `grep -E 'STAT\|stress\|...'` | Keep the header line (`STAT`) and the lines for your test processes. |
 
 **Sample output:**
 
@@ -1757,7 +1765,7 @@ strace -f -e trace=clone,clone3,execve,exit_group,wait4 bash -c 'ls /etc/hostnam
 |------|---------|
 | `strace` | Trace system calls. |
 | `-f` | Follow child processes too. Without `-f`, `strace` traces only the first process. |
-| `-e trace=...` | Show only these system calls. All others are hidden. |
+| `-e trace=...` | Show only these system calls. `top` does not show the others. |
 | `bash -c '...'` | Start a new `bash` shell that runs the commands in quotes. |
 | `ls /etc/hostname; true` | Two commands. `ls` runs as a child process. `true` is a built-in shell command that does nothing and returns 0. |
 
@@ -2197,7 +2205,7 @@ pkill stress-ng
 | Term | Meaning |
 |------|---------|
 | Load average | The average number of tasks that are runnable (state `R` (running or ready to run)) or in uninterruptible sleep (state `D`), over 1, 5 and 15 minutes. |
-| Exponentially damped average | An average where recent values count more than old values. Old values never drop out at once; their effect becomes smaller over time. |
+| Exponentially damped average | An average where recent values count more than old values. Old values never drop out at once. Their effect becomes smaller over time. |
 | iowait (`wa`) | Percent of time a CPU (Central Processing Unit) was idle while at least one task waited for disk I/O (Input/Output). |
 | PSI | Pressure Stall Information. Kernel files in `/proc/pressure/` that show the percent of time tasks waited for CPU (Central Processing Unit), memory or I/O (Input/Output). |
 
@@ -2297,11 +2305,11 @@ Wait for the load to stop before the next step (60 seconds), or run `pkill stres
 
 #### Step 4: Create load that is not CPU load
 
-Now create tasks that wait for the disk. You do this in two parts: first create a 1 GB test file, then start `fio` to write to it.
+Now create tasks that wait for the disk. First create a 1 GB test file. Then start `fio` to write to it.
 
 **Part A: Create the test file `fio.dat`**
 
-The file `fio.dat` is not in the repository. Create it with `dd`:
+Create the test file with `dd`:
 
 ```bash
 dd if=/dev/zero of=$HOME/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/fio.dat bs=1M count=1024 conv=fsync status=progress
@@ -2314,7 +2322,7 @@ ls -lh ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/fio.dat
 | `if=/dev/zero` | Input file. `/dev/zero` is a special file that returns only zero bytes. |
 | `of=.../fio.dat` | Output file. `dd` creates this file. |
 | `bs=1M` | Each block is 1 MiB (mebibyte, 1,048,576 bytes). |
-| `count=1024` | Write 1024 blocks. 1024 x 1 MiB = 1,024 MiB, which `ls -lh` shows as `1.0G`. |
+| `count=1024` | Write 1024 blocks. 1024 x 1 MiB = 1 GiB. `ls -lh` shows it as `1.0G`. |
 | `conv=fsync` | Write all data to the disk before `dd` ends. |
 | `status=progress` | Show the progress while `dd` runs. |
 | `ls -lh` | Show the file and its size in a human-readable unit. |
@@ -2336,11 +2344,11 @@ ls -lh ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/fio.dat
 | `4.21 s, 255 MB/s` | Time taken and write speed. Your numbers will be different. |
 | `1.0G` | The test file is ready. |
 
-If `dd` says `No space left on device`, you need more free disk space. Check with `df -h ~`, delete the file with `rm -f ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/fio.dat`, and try again.
+If `dd` says `No space left on device`, the disk is full. Check the free space with `df -h ~`. Delete the file with `rm -f ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/fio.dat` and try again.
 
 **Part B: Start the disk load**
 
-`fio` writes to the file you created in Part A:
+Start `fio`. It writes to the file from Part A:
 
 ```bash
 pkill stress-ng
@@ -2353,7 +2361,7 @@ fio --name=dwait --filename=$HOME/linux-for-site-reliability-engineers-dec2026-m
 | `fio` | Flexible I/O (Input/Output) tester. Creates disk load. |
 | `--name=dwait` | A name for this test. |
 | `--filename=...` | The test file from Part A. |
-| `--size=1G` | Use 1 GB of the test file. This is the same size as the file from Part A, so `fio` uses that file as it is. |
+| `--size=1G` | Use 1 GB of the test file. This is the size of the file from Part A. |
 | `--rw=randwrite` | Write to random places in the file. |
 | `--bs=4k` | Each write is 4 KiB (kibibytes, 1,024 bytes). |
 | `--direct=1` | Write straight to the disk, without the page cache. |
@@ -2365,7 +2373,7 @@ fio --name=dwait --filename=$HOME/linux-for-site-reliability-engineers-dec2026-m
 
 The `\` at the end of the first line continues the command on the next line.
 
-**Check that `fio` is running before you go on:**
+**Check:** `fio` must be running before you go to Step 5.
 
 ```bash
 sleep 10
@@ -2549,7 +2557,7 @@ A simple checklist for every resource (CPU, memory, disk, network) is the **USE 
 | Tool      | What it is                                                                       | Use it when                                                                                        |
 |-----------|----------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------|
 | `ps`      | One snapshot of the process table with chosen columns                            | You need to identify processes: PID (Process ID), parent, user, state, threads                                  |
-| `top`     | Live, refreshing view of CPU (Central Processing Unit), memory and the busiest processes                   | You want a quick look at what is busy right now                                                    |
+| `top`     | Live, refreshing view of CPU (Central Processing Unit), memory and the busiest processes                   | You want to see what is busy now                                                    |
 | `htop`    | Interactive `top` with colours, a tree view and mouse support                    | You want to explore process trees or send signals quickly. It saves nothing, so it is not evidence |
 | `pidstat` | Per-process CPU (Central Processing Unit), memory, context switch and disk I/O (Input/Output) rates over an interval      | You need per-process numbers over time that you can save as evidence                               |
 | `vmstat`  | One line per interval: run queue, blocked tasks, memory, swap, I/O (Input/Output) and CPU (Central Processing Unit) split | You want a quick view of the whole system, first thing on a slow server                        |
@@ -2699,8 +2707,8 @@ ps -eLo pid,tid,psr,pcpu,comm | grep stress-ng-cpu
 
 | Command | Use it to |
 |---------|-----------|
-| `ps aux --sort=-%cpu` | Get a quick list of the processes with the most CPU (Central Processing Unit) time. |
-| `ps -eo <columns>` | Choose exactly the columns you need. |
+| `ps aux --sort=-%cpu` | List the processes with the most CPU (Central Processing Unit) time. |
+| `ps -eo <columns>` | Choose the columns you need. |
 | `ps -eLo pid,tid,psr,...` | See each thread and the CPU (Central Processing Unit) it last ran on. |
 
 Keep the background load running for the next lab.
@@ -2907,7 +2915,7 @@ The busiest processes are now at the top.
 
 #### Step 5: Hide threads
 
-Press `H` to hide or show user threads. With threads hidden, each process shows once.
+Press `H` to hide or show user threads. When `htop` does not show threads, each process shows once.
 
 ---
 
@@ -3434,7 +3442,7 @@ Compare like with like:
 - A **baseline** is a saved set of measurements from a healthy system.
 - A useful CPU (Central Processing Unit) and process baseline contains:
 
-| Metric | Tool | Why it matters |
+| Metric | Tool | What it tells you |
 |--------|------|----------------|
 | Load average and CPU (Central Processing Unit) count | `uptime`, `nproc` | Overall demand compared with capacity. |
 | CPU (Central Processing Unit) time split (us, sy, wa, st, id) | `mpstat`, `sar -u` | Shows what kind of work the CPUs (Central Processing Units) do. |
@@ -3461,7 +3469,7 @@ Compare like with like:
 
 #### Selecting appropriate monitoring tools
 
-Choose the tool from the question you need to answer, not from the tool you know best:
+Choose the tool from the question you need to answer, not from the tool you know:
 
 | Question | Start with |
 |----------|------------|
@@ -3709,7 +3717,7 @@ The thresholds in the last column are **starting values for this course VM (Virt
 | **Utilisation** | How busy a resource is. 100% CPU (Central Processing Unit) utilisation means the CPUs (Central Processing Units) never rest. |
 | **Saturation** | Whether work **waits in a queue** because the resource is full. |
 
-A system can be at 100% utilisation and still healthy, if no work waits. Users feel **saturation**, not utilisation. In this lab you will create two states with the same 100% CPU (Central Processing Unit) utilisation: one healthy and one saturated.
+A system can be at 100% utilisation and still healthy, if no work waits. Users notice **saturation**, not utilisation. In this lab you will create two states with the same 100% CPU (Central Processing Unit) utilisation: one healthy and one saturated.
 
 #### Before you begin
 
@@ -3815,7 +3823,7 @@ For each common question in an investigation, there is a good **first tool** to 
 
 Ask your partner to start **one** of these loads without telling you which one.
 
-Load C writes to a 512 MB test file, `t.dat`. The file is not in the repository. Your partner creates it with `dd` before every round, also for load A or B, so the file does not tell you which load runs:
+Load C writes to a 512 MB test file, `t.dat`. Your partner creates this file with `dd` before every round, also for load A and load B. This way, you cannot guess the load from the file.
 
 ```bash
 dd if=/dev/zero of=$HOME/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/t.dat bs=1M count=512 conv=fsync status=progress
@@ -3828,7 +3836,7 @@ ls -lh ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/t.dat
 | `if=/dev/zero` | Input file. `/dev/zero` is a special file that returns only zero bytes. |
 | `of=.../t.dat` | Output file. `dd` creates this file. |
 | `bs=1M` | Each block is 1 MiB (mebibyte, 1,048,576 bytes). |
-| `count=512` | Write 512 blocks. 512 x 1 MiB = 512 MiB, which `ls -lh` shows as `512M`. |
+| `count=512` | Write 512 blocks. 512 x 1 MiB = 512 MiB. `ls -lh` shows it as `512M`. |
 | `conv=fsync` | Write all data to the disk before `dd` ends. |
 | `status=progress` | Show the progress while `dd` runs. |
 | `ls -lh` | Show the file and its size in a human-readable unit. |
@@ -3850,7 +3858,7 @@ ls -lh ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/t.dat
 | `2.10 s, 256 MB/s` | Time taken and write speed. Your numbers will be different. |
 | `512M` | The test file is ready. |
 
-If `dd` says `No space left on device`, you need more free disk space. Check with `df -h ~`, delete the file with `rm -f ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/t.dat`, and try again.
+If `dd` says `No space left on device`, the disk is full. Check the free space with `df -h ~`. Delete the file with `rm -f ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/t.dat` and try again.
 
 Now start one load:
 
@@ -3860,7 +3868,12 @@ taskset -c 2 stress-ng --cpu 1 --timeout 120s &>/dev/null &         # load B
 fio --name=t --filename=$HOME/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/t.dat --size=512M --rw=randwrite --bs=4k --direct=1 --numjobs=4 --time_based --runtime=120 &> /tmp/fio-t.log &   # load C
 ```
 
-Your partner checks that the load started: `pgrep -c stress-ng` (loads A and B) or `pgrep -c fio` (load C, prints `5`: 1 main process plus 4 jobs) must print a number higher than 0. If it prints `0`, read the messages with `cat /tmp/fio-t.log` (load C). `command not found` means the tool is not installed: run `sudo apt install -y stress-ng fio`.
+Your partner then checks that the load is running:
+
+- Load A or load B: `pgrep -c stress-ng` prints a number higher than `0`.
+- Load C: `pgrep -c fio` prints `5` (1 main process and 4 jobs).
+
+If the number is `0`, the load did not start. For load C, read the messages with `cat /tmp/fio-t.log`. If you see `command not found`, install the tools with `sudo apt install -y stress-ng fio`.
 
 Use the table to find out which load it is. Write down:
 
@@ -3979,8 +3992,8 @@ chmod +x orders-api.py measure.sh
 | Part | Meaning |
 |------|---------|
 | `N=${1:-20}` | The number of requests. Use the first argument, or 20 if you give none. |
-| `curl -s` | Send an HTTP (Hypertext Transfer Protocol) request. `-s` (silent) hides the progress bar. |
-| `-o /dev/null` | Throw away the answer body. We only need the time. |
+| `curl -s` | Send an HTTP (Hypertext Transfer Protocol) request. `-s` (silent) does not show the progress bar. |
+| `-o /dev/null` | Throw away the answer body. You only need the time. |
 | `-w '%{time_total}\n'` | Print the total time of the request, in seconds. |
 | `awk '...'` | Convert each time to milliseconds, then print the minimum, average and maximum. |
 
@@ -4024,7 +4037,7 @@ If the average is under 15 ms (milliseconds) or over 60 ms (milliseconds), chang
 sudo systemctl restart orders-api
 ```
 
-Now wait. The trainer will start the problem on your VM (Virtual Machine). Do not read ahead to find the cause.
+Now wait. I will start the problem on your VM (Virtual Machine). Do not read ahead to find the cause.
 
 ---
 

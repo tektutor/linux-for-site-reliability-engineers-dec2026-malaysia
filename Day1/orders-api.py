@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # orders-api.py: a small HTTP service that does a fixed amount of CPU work per request
 import hashlib, http.server, socketserver, time
-WORK = 60000   # tune so one request takes 20-50 ms on an idle VM
+WORK = 1000000   # tune so one request takes 20-50 ms on an idle VM
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         t = time.perf_counter()

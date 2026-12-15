@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # checkout.py: 64 random catalog reads + 1 backend call per request; reports time per stage
 import http.server, socketserver, os, random, time, urllib.request
-CATALOG = '/home/trainee/linux-for-site-reliability-engineers-dec2026-malaysia/Day2/catalog.dat'
+CATALOG = os.path.expanduser('~/linux-for-site-reliability-engineers-dec2026-malaysia/Day2/catalog.dat')
 BACKEND = 'http://10.10.0.2:9090/item.bin'
 fd = os.open(CATALOG, os.O_RDONLY)
 blocks = os.fstat(fd).st_size // 4096

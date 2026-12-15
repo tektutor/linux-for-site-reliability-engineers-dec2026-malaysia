@@ -1,6 +1,11 @@
 # Day 3: Linux Observability and Kernel Tracing
 
-By the end of Day 3 you can capture kernel events with ftrace and trace-cmd, filter them to one process, read the trace format, and show where time goes inside a slow request: on CPU (Central Processing Unit: the chip that runs program instructions), waiting for a CPU (Central Processing Unit), or waiting for I/O (Input/Output: reading data from, or writing data to, a disk or the network).
+At the end of Day 3 you can:
+
+- Capture kernel events with ftrace and trace-cmd.
+- Filter the events to one process.
+- Read the trace format.
+- Show where the time goes inside a slow request: on CPU (Central Processing Unit: the chip that runs program instructions), waiting for a CPU (Central Processing Unit), or waiting for I/O (Input/Output: reading data from, or writing data to, a disk or the network).
 
 Tracing labs need root. Open a root shell once and work from the tracing directory:
 
@@ -50,7 +55,7 @@ Back to the [course README](../README.md).
 - The list below is the order of work for Day 3.
 - GitHub shows checkboxes in a README.md file, but you cannot click them here. A README is display only.
 - To track progress, use the [Day 3 agenda issue](https://github.com/tektutor/linux-for-site-reliability-engineers-dec2026-malaysia/issues). In a GitHub Issue the same checkboxes can be ticked, and GitHub shows the progress, for example "6 of 18 tasks".
-- Only people with write access to the repository can tick the boxes in that issue. The trainer ticks each item when the class finishes it.
+- Only people with write access to the repository can tick the boxes in that issue. I tick each item when the class finishes it.
 
 - [ ] Install the tools for Day 3
 - [ ] **Module 9: Linux Observability Concepts**
@@ -78,6 +83,10 @@ Back to the [course README](../README.md).
   - [ ] Lab 12.4: Block I/O (Input/Output) tracing
   - [ ] Lab 12.5: Correlating trace events with application symptoms
 - [ ] Day 3 Hands-on Investigation: Intermittent latency
+
+---
+
+> **Note:** I use my own Linux user, `jegan`, in the commands and sample outputs. Replace `jegan` with your own Linux user name wherever you see it. Commands that use `$USER` or `$HOME` already use your own user, so you do not need to change them.
 
 ---
 
@@ -120,7 +129,7 @@ done
 | `for c in ...; do ... done` | Repeat the commands for each tool name in the list. |
 | `printf '%-18s ' "$c"` | Print the tool name, padded to 18 characters, so the results line up. |
 | `command -v $c` | Prints the path of the tool if it is installed. Fails if it is not. |
-| `>/dev/null` | Hide the path. We only need to know if it worked. |
+| `>/dev/null` | Hide the path. You only need to know if it worked. |
 | `&& echo OK \|\| echo MISSING` | Print `OK` if the tool was found, otherwise `MISSING`. |
 
 **Sample output:**
@@ -166,7 +175,7 @@ If the folder is empty, mount it: `sudo mount -t tracefs tracefs /sys/kernel/tra
 
 - A **metric** is a number measured again and again over time, with a name and a timestamp.
 - Examples: CPU (Central Processing Unit) utilisation every 10 seconds, requests per second, p95 response time.
-- Metrics are cheap to store and good for dashboards, alerts and trends.
+- Metrics need little storage. Use them for dashboards, alerts and trends.
 - They tell you **that** something changed and **when**, but not **why**.
 - Sources in Linux: `/proc`, `/sys`, cgroup files, `sar`.
 
@@ -175,7 +184,7 @@ If the folder is empty, mount it: `sudo mount -t tracefs tracefs /sys/kernel/tra
 - A **log** is a record of one event, with a timestamp and a message.
 - Examples: `Memory cgroup out of memory: Killed process 1234`, an application error with a stack trace, a web server access line.
 - Logs tell you **what happened** to a specific request or process.
-- They are expensive to store at high volume, and only contain what someone decided to write.
+- They need a lot of storage at high volume. They contain only what a developer decided to write.
 - Sources in Linux: `journalctl`, `dmesg`, files in `/var/log`.
 
 #### Traces
@@ -192,7 +201,10 @@ The term **trace** has two meanings in production work:
 
 #### Production diagnostics
 
-- Use the three signals in order: metrics to see that a problem exists and when it started, logs to see which events happened at that time, traces to see exactly where the time goes.
+- Use the three signals in this order:
+  1. Metrics: is there a problem, and when did it start?
+  2. Logs: which events happened at that time?
+  3. Traces: where does the time go?
 - Profiles (Day 4) are a fourth signal: they show which code uses the CPU (Central Processing Unit).
 
 #### Selecting the correct evidence source
@@ -202,7 +214,7 @@ The term **trace** has two meanings in production work:
 | When did it start, and how big is it? | Metrics (`sar`, dashboards) |
 | Did a process crash or get killed? | Logs (`journalctl -k`, service logs) |
 | Which requests are slow, and with what error? | Application logs |
-| Where exactly does a slow request wait? | Traces (ftrace, bpftrace) |
+| Where does a slow request wait? | Traces (ftrace, bpftrace) |
 | Which function uses the CPU (Central Processing Unit)? | Profiles (`perf record`) |
 
 #### Correlating multiple signals
@@ -212,7 +224,7 @@ The term **trace** has two meanings in production work:
 - Make sure all sources use the same clock and time zone. Your lab VM (Virtual Machine) uses Asia/Kuala_Lumpur (+08). Many cloud tools show UTC (Coordinated Universal Time: the world reference time zone, +00).
 - Write down the exact start time of the symptom first.
 - Line up each signal against that time: a metric that changed at 10:02, a log message at 10:02:15, a trace that shows long disk waits.
-- Remember that two things at the same time are not proof that one caused the other. Confirm with an experiment.
+- Two things at the same time are not proof that one caused the other. Confirm with an experiment.
 
 ---
 
@@ -265,7 +277,7 @@ Observability data comes in three main **signal types**: metrics, logs and trace
 2. If an alert had existed, which signal would have found the problem **fastest**?
 3. Which question from Day 2 could only a trace answer?
 
-Write your answers in your notes. The trainer will discuss them with the class.
+Write your answers in your notes. I will go through them with the class.
 
 ---
 
@@ -328,7 +340,7 @@ date -Is; sudo dmesg -T | tail -1; journalctl -n 1 -o short-iso --no-pager
 ```text
 2026-12-09T09:05:12+08:00
 [Tue Dec  9 09:05:12 2026] SRE-LAB marker 09:05:12
-2026-12-09T09:05:12+08:00 sre-lab sudo[2210]: trainee : TTY=pts/0 ; PWD=/home/trainee ; USER=root ; COMMAND=/usr/bin/dmesg -T
+2026-12-09T09:05:12+08:00 sre-lab sudo[2210]: jegan : TTY=pts/0 ; PWD=/home/jegan ; USER=root ; COMMAND=/usr/bin/dmesg -T
 ```
 
 All three sources show `09:05:12` in the same time zone. You can put their events on one timeline.
@@ -706,12 +718,12 @@ cd /sys/kernel/tracing
 ```
 
   `sudo -s` starts a shell as root. The prompt ends with `#` instead of `$`. All commands in this lab run in this root shell unless the step says otherwise.
-- You need a second terminal as the normal user `trainee`.
+- You need a second terminal as the normal user `jegan`.
 - Time needed: 10 minutes.
 
 ---
 
-#### Step 1: Start a CPU load (second terminal, as trainee)
+#### Step 1: Start a CPU load (second terminal, as jegan)
 
 ```bash
 stress-ng --cpu 6 --timeout 120s &
@@ -1001,7 +1013,7 @@ trace-cmd reset
 
 #### Scheduler latency
 
-- **Scheduler latency** (also called wakeup latency or run queue latency) is the time from when a task becomes ready to run until it really runs on a CPU (Central Processing Unit).
+- **Scheduler latency** (also called wakeup latency or run queue latency) is the time from when a task becomes ready to run until it runs on a CPU (Central Processing Unit).
 
 ```text
 sched_wakeup (task is ready)  --->  wait in the run queue  --->  sched_switch (task gets the CPU)
@@ -1079,7 +1091,7 @@ cd /sys/kernel/tracing
 ```
 
   `sudo -s` starts a shell as root. The prompt ends with `#` instead of `$`.
-- A second terminal as `trainee`, with a CPU (Central Processing Unit) load running:
+- A second terminal as `jegan`, with a CPU (Central Processing Unit) load running:
 
 ```bash
 stress-ng --cpu 6 --timeout 300s &
@@ -1183,7 +1195,7 @@ cd /sys/kernel/tracing
 ```
 
   `sudo -s` starts a shell as root. The prompt ends with `#` instead of `$`.
-- A second terminal as `trainee`.
+- A second terminal as `jegan`.
 - Time needed: 15 minutes.
 
 ---
@@ -1259,7 +1271,7 @@ wakeups=3954 avg=1840 us max=11220 us
 | Average latency | 21 us (microseconds) | 1,840 us (1.8 ms (milliseconds)) |
 | Maximum latency | 310 us (microseconds) | 11,220 us (11 ms (milliseconds)) |
 
-**Why it matters for a request:** a request that wakes up 20 times (for network reads, lock waits) gets 20 x 1.8 ms (milliseconds) = 36 ms (milliseconds) extra delay.
+**Effect on a request:** a request that wakes up 20 times (for network reads, lock waits) gets 20 x 1.8 ms (milliseconds) = 36 ms (milliseconds) extra delay.
 
 This is the same run queue wait you saw in `/proc/PID/schedstat` on Day 1, now measured for each event. On Day 4, `perf sched latency` prints the same numbers for each task.
 
@@ -1294,7 +1306,7 @@ cd /sys/kernel/tracing
 ```
 
   `sudo -s` starts a shell as root. The prompt ends with `#` instead of `$`.
-- A second terminal as `trainee`.
+- A second terminal as `jegan`.
 - The Day 2 test network is up. If not, in the user terminal: `sudo ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day2/scripts/netlab.sh up`
 - Time needed: 15 minutes.
 
@@ -1439,7 +1451,7 @@ cd /sys/kernel/tracing
 ```
 
   `sudo -s` starts a shell as root. The prompt ends with `#` instead of `$`.
-- A second terminal as `trainee`.
+- A second terminal as `jegan`.
 - Time needed: 15 minutes.
 
 **Terms used in this lab**
@@ -1857,7 +1869,7 @@ sudo -s
 ```
 
   `sudo -s` starts a shell as root. The prompt ends with `#` instead of `$`.
-- A second terminal as `trainee`.
+- A second terminal as `jegan`.
 - Time needed: 15 minutes.
 
 Files for this lab: [`offcpu.awk`](scripts/offcpu.awk). The steps below create the same file with `cat`, so you can use either.
@@ -1887,8 +1899,8 @@ EOF
 |------|---------|
 | `/sched_switch:/ { ... }` | Look only at `sched_switch` lines. |
 | `prev = ...`, `nxt = ...` | Get the PID (Process ID) of the task that leaves the CPU (Central Processing Unit), and the PID (Process ID) of the task that gets it. |
-| `if (prev == P) { off = ts; st = $7 }` | Our process leaves the CPU (Central Processing Unit): save the time and its state (`R` (running or ready to run), `S` (sleeping) or `D` (uninterruptible sleep, usually waiting for the disk)). |
-| `if (nxt == P && off) { ... }` | Our process gets the CPU (Central Processing Unit) back: add the time it was away to the total for that state. |
+| `if (prev == P) { off = ts; st = $7 }` | The process leaves the CPU (Central Processing Unit): save the time and its state (`R` (running or ready to run), `S` (sleeping) or `D` (uninterruptible sleep, usually waiting for the disk)). |
+| `if (nxt == P && off) { ... }` | The process gets the CPU (Central Processing Unit) back: add the time it was away to the total for that state. |
 | `END { ... }` | Print the count, total and average for each state. |
 
 ---
@@ -2130,7 +2142,7 @@ Your task: find where the delay happens, prove it with a trace, and recommend a 
 
 ### Before you begin
 
-- You finished Lab 10.4 (trace markers) and Lab 12.3 (`/root/offcpu.awk` exists).
+- You finished Lab 10.4 (trace markers) and Lab 12.3 (`/root/offcpu.awk` exists). Check with `sudo ls -l /root/offcpu.awk`. If it does not exist, copy it from the repository: `sudo cp ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day3/scripts/offcpu.awk /root/`
 - Set `DISK` in your terminal: `DISK=$(lsblk -dno NAME | grep -E '^(sd|vd|nvme)' | head -1)`
 - You need **two terminals**.
 - Time needed: 75 minutes.
@@ -2294,8 +2306,8 @@ The burst is suspicious. But it does not yet **prove** that the slow requests wa
 #### Step 3: Record a trace with request markers
 
 ```bash
+cd ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day3
 sudo -s
-cd /home/trainee/linux-for-site-reliability-engineers-dec2026-malaysia/Day3
 trace-cmd record -b 20000 -e sched_switch -e sched_wakeup -e block_rq_issue -e block_rq_complete \
   -e syscalls:sys_enter_fsync -e syscalls:sys_exit_fsync -o /root/lat.dat ./latsvc 300
 ```
@@ -2407,7 +2419,7 @@ trace-cmd report -i /root/fsync.dat 2>/dev/null | grep -E '[@*#!] [0-9]' | head 
 | Part | Meaning |
 |------|---------|
 | `-g ext4_sync_file` | Show the call tree under `ext4_sync_file`, the ext4 code for `fsync()`. |
-| `env SAVE_EVERY=10 ./latsvc 20` | Run 20 requests, with the hidden save every 10 requests. |
+| `env SAVE_EVERY=10 ./latsvc 20` | Run 20 requests, with the extra save every 10 requests. |
 | `grep -E '[@*#!] [0-9]'` | Keep only lines with a slow-call marker (see Lab 12.2). |
 
 **Sample output:**
@@ -2450,7 +2462,7 @@ Now read the function `save_state()` in `latsvc.c`. It writes 32 MB and calls `f
 
 | Item | Finding |
 |------|---------|
-| Symptom | p99 98 ms (milliseconds), p50 2.3 ms (milliseconds); every 50th request is slow. |
+| Symptom | p99 98 ms (milliseconds), p50 2.3 ms (milliseconds). Every 50th request is slow. |
 | Where the time goes | `fsync()` on a 32 MB file inside the request path. The process is in state `D` (uninterruptible sleep, usually waiting for the disk) for about 100 ms (milliseconds). |
 | Evidence | `day3-latsvc.txt`, `lat.dat` (request 50 window), `offcpu.awk` output, `fsync.dat` function graph. |
 | Not the cause | CPU (`R` time 4 ms (milliseconds) in total), memory, disk health (device time per 512 KB request about 1.5 ms (milliseconds)). |

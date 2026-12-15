@@ -3,7 +3,7 @@
 import time
 hold = []
 while True:
-    b = bytearray(100 << 20)
-    b[::4096] = b'x' * len(b[::4096])
+    b = bytearray(10000 << 20)
+    b[::16384] = b'x' * len(b[::16384])
     hold.append(b)
     time.sleep(0.2)
