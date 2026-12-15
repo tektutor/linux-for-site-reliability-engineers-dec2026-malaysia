@@ -1,0 +1,8 @@
+# Files that the labs create while you work. Git ignores them.
+evidence/
+*.dat
+*.bin
+Day*/*
+!Day*/README.md
+!Day*/scripts/
+__pycache__/
