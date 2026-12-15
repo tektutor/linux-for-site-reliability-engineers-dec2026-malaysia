@@ -2297,28 +2297,112 @@ Wait for the load to stop before the next step (60 seconds), or run `pkill stres
 
 #### Step 4: Create load that is not CPU load
 
-Now create tasks that wait for the disk:
+Now create tasks that wait for the disk. You do this in two parts: first create a 1 GB test file, then start `fio` to write to it.
+
+**Part A: Create the test file `fio.dat`**
+
+The file `fio.dat` is not in the repository. Create it with `dd`:
+
+```bash
+dd if=/dev/zero of=$HOME/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/fio.dat bs=1M count=1024 conv=fsync status=progress
+ls -lh ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/fio.dat
+```
+
+| Part | Meaning |
+|------|---------|
+| `dd` | Copies data, one block at a time. Here it creates a file. |
+| `if=/dev/zero` | Input file. `/dev/zero` is a special file that returns only zero bytes. |
+| `of=.../fio.dat` | Output file. `dd` creates this file. |
+| `bs=1M` | Each block is 1 MiB (mebibyte, 1,048,576 bytes). |
+| `count=1024` | Write 1024 blocks. 1024 x 1 MiB = 1,024 MiB, which `ls -lh` shows as `1.0G`. |
+| `conv=fsync` | Write all data to the disk before `dd` ends. |
+| `status=progress` | Show the progress while `dd` runs. |
+| `ls -lh` | Show the file and its size in a human-readable unit. |
+
+**Sample output:**
+
+```text
+1024+0 records in
+1024+0 records out
+1073741824 bytes (1.1 GB, 1.0 GiB) copied, 4.21 s, 255 MB/s
+-rw-rw-r-- 1 jegan jegan 1.0G Dec 15 09:55 /home/jegan/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/fio.dat
+```
+
+**How to read the output:**
+
+| Value | Meaning |
+|-------|---------|
+| `1024+0 records in` / `out` | `dd` read and wrote 1024 full blocks of 1 MiB. `+0` means no partial blocks. |
+| `4.21 s, 255 MB/s` | Time taken and write speed. Your numbers will be different. |
+| `1.0G` | The test file is ready. |
+
+If `dd` says `No space left on device`, you need more free disk space. Check with `df -h ~`, delete the file with `rm -f ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/fio.dat`, and try again.
+
+**Part B: Start the disk load**
+
+`fio` writes to the file you created in Part A:
 
 ```bash
 pkill stress-ng
 fio --name=dwait --filename=$HOME/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/fio.dat --size=1G --rw=randwrite --bs=4k \
-    --direct=1 --ioengine=psync --numjobs=6 --time_based --runtime=120 &>/dev/null &
+    --direct=1 --ioengine=psync --numjobs=6 --time_based --runtime=120 &> /tmp/fio-dwait.log &
 ```
 
 | Part | Meaning |
 |------|---------|
 | `fio` | Flexible I/O (Input/Output) tester. Creates disk load. |
 | `--name=dwait` | A name for this test. |
-| `--filename=...` | The test file. |
-| `--size=1G` | The test file is 1 GB. |
+| `--filename=...` | The test file from Part A. |
+| `--size=1G` | Use 1 GB of the test file. This is the same size as the file from Part A, so `fio` uses that file as it is. |
 | `--rw=randwrite` | Write to random places in the file. |
 | `--bs=4k` | Each write is 4 KiB (kibibytes, 1,024 bytes). |
 | `--direct=1` | Write straight to the disk, without the page cache. |
 | `--ioengine=psync` | Each write waits until the disk finishes it. |
 | `--numjobs=6` | 6 processes write at the same time. |
 | `--time_based --runtime=120` | Run for 120 seconds. |
+| `&> /tmp/fio-dwait.log` | Save all messages from `fio`, including errors, in the file `/tmp/fio-dwait.log`. |
+| `&` | Run `fio` in the background, so you get the prompt back. |
 
 The `\` at the end of the first line continues the command on the next line.
+
+**Check that `fio` is running before you go on:**
+
+```bash
+sleep 10
+pgrep -c fio
+ls -lh ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/fio.dat
+```
+
+| Part | Meaning |
+|------|---------|
+| `sleep 10` | Wait 10 seconds, so all `fio` jobs have started. |
+| `pgrep -c fio` | Count the processes named `fio`. |
+| `ls -lh` | Show the test file and its size in a human-readable unit. |
+
+**Sample output:**
+
+```text
+7
+-rw-rw-r-- 1 jegan jegan 1.0G Dec 15 09:56 /home/jegan/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/fio.dat
+```
+
+**How to read the output:**
+
+| Value | Meaning |
+|-------|---------|
+| `7` | 1 main `fio` process plus the 6 jobs (`--numjobs=6`). |
+| `1.0G` | The test file from Part A is still there. |
+
+If `ls` says `No such file or directory`, do Part A again. If `pgrep` prints `0`, `fio` did not start. Read its messages:
+
+```bash
+cat /tmp/fio-dwait.log
+```
+
+| Message | Fix |
+|---------|-----|
+| `fio: command not found` | Install it: `sudo apt install -y fio`. Then run Step 4 again. |
+| `No such file or directory` | The test file is missing. Do Part A again. |
 
 ---
 
@@ -2386,7 +2470,7 @@ The `some avg10` value is high while `fio` runs.
 #### Cleanup
 
 ```bash
-pkill fio; rm -f ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/fio.dat
+pkill fio; rm -f ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/fio.dat /tmp/fio-dwait.log
 ```
 
 #### Summary
@@ -3729,13 +3813,54 @@ For each common question in an investigation, there is a good **first tool** to 
 
 #### Step 2: Practise with a load you do not know
 
-Ask your partner to start **one** of these loads without telling you which one:
+Ask your partner to start **one** of these loads without telling you which one.
+
+Load C writes to a 512 MB test file, `t.dat`. The file is not in the repository. Your partner creates it with `dd` before every round, also for load A or B, so the file does not tell you which load runs:
+
+```bash
+dd if=/dev/zero of=$HOME/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/t.dat bs=1M count=512 conv=fsync status=progress
+ls -lh ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/t.dat
+```
+
+| Part | Meaning |
+|------|---------|
+| `dd` | Copies data, one block at a time. Here it creates a file. |
+| `if=/dev/zero` | Input file. `/dev/zero` is a special file that returns only zero bytes. |
+| `of=.../t.dat` | Output file. `dd` creates this file. |
+| `bs=1M` | Each block is 1 MiB (mebibyte, 1,048,576 bytes). |
+| `count=512` | Write 512 blocks. 512 x 1 MiB = 512 MiB, which `ls -lh` shows as `512M`. |
+| `conv=fsync` | Write all data to the disk before `dd` ends. |
+| `status=progress` | Show the progress while `dd` runs. |
+| `ls -lh` | Show the file and its size in a human-readable unit. |
+
+**Sample output:**
+
+```text
+512+0 records in
+512+0 records out
+536870912 bytes (537 MB, 512 MiB) copied, 2.10 s, 256 MB/s
+-rw-rw-r-- 1 jegan jegan 512M Dec 15 09:55 /home/jegan/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/t.dat
+```
+
+**How to read the output:**
+
+| Value | Meaning |
+|-------|---------|
+| `512+0 records in` / `out` | `dd` read and wrote 512 full blocks of 1 MiB. `+0` means no partial blocks. |
+| `2.10 s, 256 MB/s` | Time taken and write speed. Your numbers will be different. |
+| `512M` | The test file is ready. |
+
+If `dd` says `No space left on device`, you need more free disk space. Check with `df -h ~`, delete the file with `rm -f ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/t.dat`, and try again.
+
+Now start one load:
 
 ```bash
 stress-ng --cpu 8 --timeout 120s &>/dev/null &                     # load A
 taskset -c 2 stress-ng --cpu 1 --timeout 120s &>/dev/null &         # load B
-fio --name=t --filename=$HOME/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/t.dat --size=512M --rw=randwrite --bs=4k --direct=1 --numjobs=4 --time_based --runtime=120 &>/dev/null &   # load C
+fio --name=t --filename=$HOME/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/t.dat --size=512M --rw=randwrite --bs=4k --direct=1 --numjobs=4 --time_based --runtime=120 &> /tmp/fio-t.log &   # load C
 ```
+
+Your partner checks that the load started: `pgrep -c stress-ng` (loads A and B) or `pgrep -c fio` (load C, prints `5`: 1 main process plus 4 jobs) must print a number higher than 0. If it prints `0`, read the messages with `cat /tmp/fio-t.log` (load C). `command not found` means the tool is not installed: run `sudo apt install -y stress-ng fio`.
 
 Use the table to find out which load it is. Write down:
 
@@ -3756,7 +3881,7 @@ Use the table to find out which load it is. Write down:
 #### Cleanup
 
 ```bash
-pkill stress-ng; pkill fio; rm -f ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/t.dat
+pkill stress-ng; pkill fio; rm -f ~/linux-for-site-reliability-engineers-dec2026-malaysia/Day1/t.dat /tmp/fio-t.log
 ```
 
 ---
