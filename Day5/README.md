@@ -118,6 +118,8 @@ sudo apt update
 sudo apt install -y bpftrace bpftool bpfcc-tools "linux-headers-$(uname -r)"
 sudo apt install -y docker.io
 sudo apt install -y stress-ng fio curl python3 sysstat
+
+sudo apt install -y curl fio curl python3 systat
 ```
 
 **What this command does:** `sudo apt update` downloads the latest list of packages from the Ubuntu servers. Each `sudo apt install -y` line installs a group of packages. `-y` answers "yes" to the question "Do you want to continue?".
