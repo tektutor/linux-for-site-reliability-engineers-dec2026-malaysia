@@ -402,6 +402,16 @@ sudo execsnoop-bpfcc
 
 `execsnoop` prints one line each time any process on the system runs a new program. Leave it running.
 
+Troubleshooting
+```
+sudo apt install -y libbpf-tools
+dkpg -L libbpf-tools | grep execsnoop
+sudo execsnoop
+
+sudo cp /usr/sbin/execsnoop-bpfcc /usr/sbin/execsnoop-bpfcc.orgit
+sudo sed -i 's/b = BPF(text=bpf_text)/b = BPF(text=bpf_text, cflags=["-fms-extensions", "-Wno-microsoft-anon-tag"])/' /usr/sbin/execsnoop-bpfcc
+```
+
 ---
 
 #### Step 2: Start some programs and list BPF programs (Terminal 2)
